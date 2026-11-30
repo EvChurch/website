@@ -65,6 +65,17 @@ describe.skipIf(!url)('giving finance API with PostgreSQL and existing credentia
     expect(all.payments[2]).toMatchObject({ paymentObservedAt: null, allocations: [{ reference: 'GEN', accountingKey: 'general', amountCents: 10000 }] })
     expect((await givingPayments(pool, new URLSearchParams('month=2020-01'))).payments).toEqual([])
   })
+  it('combines changed display labels while keeping different accounting destinations separate', async () => {
+    const report = await givingPayments(pool, params())
+    const second = report.payments[1].allocations[0]
+    second.fundName = 'Plant — updated display title'
+    second.glName = 'Updated GL label'
+    const combined = givingSummary(report)
+    expect(combined.funds).toHaveLength(2)
+    expect(combined.funds.find(fund => fund.reference === 'GIVE26PLANT')).toMatchObject({ giftCents: 12000, fundName: 'Plant — updated display title', glName: 'Updated GL label' })
+    second.project = 'Different accounting project'
+    expect(givingSummary(report).funds).toHaveLength(3)
+  })
   it('fails rather than returning mismatched allocations or silently truncating a large month', async () => {
     await pool.query('UPDATE giving_checkout_allocations SET amount_minor=amount_minor+1 WHERE opportunity_id=\'plant\'')
     await expect(givingPayments(pool, params())).rejects.toThrow('Allocation total')
