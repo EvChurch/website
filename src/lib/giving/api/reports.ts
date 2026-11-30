@@ -27,19 +27,19 @@ export interface GivingPayment {
 }
 interface PaymentRow {
   id: number; checkout_reference: string; provider_observed_at: Date | null; created_at: Date;
-  rock_person_alias_id: number | null; payment_provider: GivingPayment['provider']; fund_code: string;
+  rock_person_alias_id: string | null; payment_provider: GivingPayment['provider']; fund_code: string;
   amount_minor: string; transaction_fee_minor: string; processing_fee_minor: string | null; net_minor: string | null;
   refunded_minor: string | null; refund_pending_minor: string | null; refunds_verified_at: Date | null;
   dispute_status: string | null; provider_payment_id: string; provider_charge_id: string | null;
   provider_invoice_id: string | null; payout_id: string | null; payout_status: string | null;
   allocations: GivingAllocation[];
 }
-function cents(value: string | number): number {
+function safeInteger(value: string | number): number {
   const result = Number(value)
-  if (!Number.isSafeInteger(result)) throw new Error('Invalid monetary amount')
+  if (!Number.isSafeInteger(result)) throw new Error('Invalid integer value')
   return result
 }
-function nullableCents(value: string | null) { return value === null ? null : cents(value) }
+function nullableInteger(value: string | null) { return value === null ? null : safeInteger(value) }
 
 /** One query gives payments and their allocation snapshots a consistent database view. */
 export async function givingPayments(db: Pick<Pool, 'query'>, params: URLSearchParams) {
@@ -69,19 +69,19 @@ export async function givingPayments(db: Pick<Pool, 'query'>, params: URLSearchP
     ORDER BY gift.id LIMIT 25001`, [`${query.month}-01`, query.fundCode ?? null])
   if (result.rows.length > 25000) throw new ApiError('too_many_payments', 'Maximum 25,000 payments per response. Narrow the query with fundCode.', 400)
   const payments: GivingPayment[] = result.rows.map(row => {
-    const giftCents = cents(row.amount_minor), donorFeeCents = cents(row.transaction_fee_minor)
-    const chargedCents = cents(giftCents + donorFeeCents)
-    const allocations = row.allocations.map(allocation => ({ ...allocation, amountCents: cents(allocation.amountCents) }))
-    if (allocations.reduce((sum, allocation) => cents(sum + allocation.amountCents), 0) !== giftCents) throw new Error('Allocation total differs from gift')
+    const giftCents = safeInteger(row.amount_minor), donorFeeCents = safeInteger(row.transaction_fee_minor)
+    const chargedCents = safeInteger(giftCents + donorFeeCents)
+    const allocations = row.allocations.map(allocation => ({ ...allocation, amountCents: safeInteger(allocation.amountCents) }))
+    if (allocations.reduce((sum, allocation) => safeInteger(sum + allocation.amountCents), 0) !== giftCents) throw new Error('Allocation total differs from gift')
     return {
       id: row.id, checkoutReference: row.checkout_reference, paymentObservedAt: row.provider_observed_at?.toISOString() ?? null,
-      recordedAt: row.created_at.toISOString(), rockPersonAliasId: row.rock_person_alias_id,
+      recordedAt: row.created_at.toISOString(), rockPersonAliasId: nullableInteger(row.rock_person_alias_id),
       provider: row.payment_provider, status: 'settled', fundCode: row.fund_code,
       giftCents, donorFeeCents, chargedCents,
-      processorFeeCents: row.payment_provider === 'blinkpay' ? 50 : nullableCents(row.processing_fee_minor),
-      processorNetCents: row.payment_provider === 'blinkpay' ? chargedCents - 50 : nullableCents(row.net_minor),
+      processorFeeCents: row.payment_provider === 'blinkpay' ? 50 : nullableInteger(row.processing_fee_minor),
+      processorNetCents: row.payment_provider === 'blinkpay' ? chargedCents - 50 : nullableInteger(row.net_minor),
       processorFeeSource: row.payment_provider === 'blinkpay' ? 'fixed-contract' : row.processing_fee_minor === null ? null : 'provider',
-      refundedCents: nullableCents(row.refunded_minor), refundPendingCents: nullableCents(row.refund_pending_minor),
+      refundedCents: nullableInteger(row.refunded_minor), refundPendingCents: nullableInteger(row.refund_pending_minor),
       refundsVerifiedAt: row.refunds_verified_at?.toISOString() ?? null, disputeStatus: row.dispute_status,
       providerPaymentId: row.provider_payment_id, providerChargeId: row.provider_charge_id,
       providerInvoiceId: row.provider_invoice_id, payoutId: row.payout_id, payoutStatus: row.payout_status, allocations,
@@ -96,14 +96,14 @@ export function givingSummary(report: Awaited<ReturnType<typeof givingPayments>>
   const funds = new Map<string, GivingAllocation>()
   let giftCents = 0, donorFeeCents = 0, chargedCents = 0
   for (const payment of payments) {
-    giftCents = cents(giftCents + payment.giftCents)
-    donorFeeCents = cents(donorFeeCents + payment.donorFeeCents)
-    chargedCents = cents(chargedCents + payment.chargedCents)
+    giftCents = safeInteger(giftCents + payment.giftCents)
+    donorFeeCents = safeInteger(donorFeeCents + payment.donorFeeCents)
+    chargedCents = safeInteger(chargedCents + payment.chargedCents)
     for (const allocation of payment.allocations) {
       const { amountCents, ...fund } = allocation
       const key = JSON.stringify(fund)
       const current = funds.get(key)
-      funds.set(key, { ...fund, amountCents: cents((current?.amountCents ?? 0) + amountCents) })
+      funds.set(key, { ...fund, amountCents: safeInteger((current?.amountCents ?? 0) + amountCents) })
     }
   }
   return { ...metadata, giftCents, donorFeeCents, chargedCents,

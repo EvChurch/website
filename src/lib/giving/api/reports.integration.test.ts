@@ -27,7 +27,7 @@ describe.skipIf(!url)('giving finance API with PostgreSQL and existing credentia
     await pool.query(`CREATE SCHEMA ${schema}`)
     await pool.query(API_UP_SQL)
     await pool.query(`CREATE TABLE reimbursement_finance_members (rock_person_id integer, last_synced_at timestamptz);
-      CREATE TABLE giving_givers (id integer PRIMARY KEY, context_key text, environment text, synthetic boolean, rock_person_alias_id integer);
+      CREATE TABLE giving_givers (id integer PRIMARY KEY, context_key text, environment text, synthetic boolean, rock_person_alias_id numeric);
       CREATE TABLE giving_checkouts (id integer PRIMARY KEY, context_key text, environment text, synthetic boolean, frequency text, correlation_key text);
       CREATE TABLE giving_gifts (id integer PRIMARY KEY, checkout_id integer, giver_id integer, context_key text DEFAULT 'production', environment text DEFAULT 'production', synthetic boolean DEFAULT false, status text DEFAULT 'settled', fund_code text DEFAULT 'GIVESUNDAY26', fund_name text DEFAULT 'Give Sunday', fund_accounting_key text DEFAULT 'GIVESUNDAY26:ALLOCATIONS', amount_minor bigint DEFAULT 10000, transaction_fee_minor bigint DEFAULT 50, payment_provider text DEFAULT 'blinkpay', provider_observed_at timestamptz, created_at timestamptz DEFAULT now(), processing_fee_minor bigint, net_minor bigint, refunded_minor bigint, refund_pending_minor bigint, refunds_verified_at timestamptz, dispute_status text, provider_payment_id text DEFAULT 'sample-payment', provider_charge_id text, provider_invoice_id text, payout_id text, payout_status text);
       CREATE TABLE giving_checkout_allocations (checkout_id integer, opportunity_id text, reference text, fund_name text, gl_code text, gl_name text, project text, amount_minor bigint);
@@ -54,7 +54,7 @@ describe.skipIf(!url)('giving finance API with PostgreSQL and existing credentia
   it('uses Auckland month boundaries, excludes failed/test/recurring gifts and never repeats the aggregate fund', async () => {
     const report = await givingPayments(pool, params())
     expect(report.payments.map(payment => payment.id)).toEqual([1, 2])
-    expect(report.payments[0]).toMatchObject({ giftCents: 10000, donorFeeCents: 50, chargedCents: 10050, processorFeeCents: 50, processorNetCents: 10000, processorFeeSource: 'fixed-contract', refundedCents: null })
+    expect(report.payments[0]).toMatchObject({ rockPersonAliasId: 1234, giftCents: 10000, donorFeeCents: 50, chargedCents: 10050, processorFeeCents: 50, processorNetCents: 10000, processorFeeSource: 'fixed-contract', refundedCents: null })
     expect(report.payments[1]).toMatchObject({ processorFeeCents: 289, processorNetCents: 9999, processorFeeSource: 'provider', refundedCents: 2000 })
     const summary = givingSummary(report)
     expect(summary).toMatchObject({ paymentCount: 2, giftCents: 20000, donorFeeCents: 338, chargedCents: 20338, refundReview: { paymentsWithoutVerification: 1, paymentsWithRefunds: 1, paymentsWithDisputes: 1 } })
@@ -64,6 +64,14 @@ describe.skipIf(!url)('giving finance API with PostgreSQL and existing credentia
     expect(all.paymentCount).toBe(3)
     expect(all.payments[2]).toMatchObject({ paymentObservedAt: null, allocations: [{ reference: 'GEN', accountingKey: 'general', amountCents: 10000 }] })
     expect((await givingPayments(pool, new URLSearchParams('month=2020-01'))).payments).toEqual([])
+  })
+  it('fails rather than returning mismatched allocations or silently truncating a large month', async () => {
+    await pool.query('UPDATE giving_checkout_allocations SET amount_minor=amount_minor+1 WHERE opportunity_id=\'plant\'')
+    await expect(givingPayments(pool, params())).rejects.toThrow('Allocation total')
+    await pool.query('UPDATE giving_checkout_allocations SET amount_minor=amount_minor-1 WHERE opportunity_id=\'plant\'')
+    await pool.query("INSERT INTO giving_gifts(id,checkout_id,giver_id,provider_observed_at,fund_code) SELECT id,3,1,'2026-11-15T00:00:00Z','BULK' FROM generate_series(100,25100) id")
+    try { await expect(givingPayments(pool, new URLSearchParams('month=2026-11&fundCode=BULK'))).rejects.toMatchObject({ status: 400, code: 'too_many_payments' }) }
+    finally { await pool.query("DELETE FROM giving_gifts WHERE fund_code='BULK'") }
   })
   const request = (query = 'month=2026-11&fundCode=GIVESUNDAY26', authorization = `Bearer ${secret}`) => new NextRequest(`https://www.ev.church/api/v1/giving/payments?${query}`, { headers: { authorization } })
   it('works with the existing read permission, requires finance, audits, and prevents caching', async () => {
