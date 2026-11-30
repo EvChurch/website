@@ -22,7 +22,7 @@ Month boundaries use Pacific/Auckland: start of selected month inclusive, start 
 
 All amounts are integer NZD cents. `chargedCents = giftCents + donorFeeCents`. BlinkPay processing fees are 50 cents per successful payment under the fixed contract (`processorFeeSource: fixed-contract`); net is charged less 50 cents. Stripe uses provider-recorded processing fees and net (`provider`, or null when absent). This does not change any donor charge or existing stored record.
 
-Allocations are saved checkout snapshots and sum to the original gift. An ordinary payment has one allocation with its saved fund accounting key; campaign allocations have their own reference, GL code and project. The aggregate campaign accounting key is never posted as an extra allocation. Summary rows group by all saved allocation metadata, preserving historical changes.
+Allocations are saved checkout snapshots and sum to the original gift. An ordinary payment has one allocation with its saved fund accounting key; campaign allocations have their own reference, GL code and project. The aggregate campaign accounting key is never posted as an extra allocation. Summary rows group by saved reference, accounting key, GL code and project. Display-name changes do not split totals; the latest matching payment supplies the display labels. Changes to accounting identifiers remain separate.
 
 Only settled production payments with production checkout/giver provenance and checkout frequency one-off are returned. Synthetic data, failed payments, recurring payments and unverified manual transfers are excluded. This is not a Rock donation export.
 

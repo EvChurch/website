@@ -101,7 +101,8 @@ export function givingSummary(report: Awaited<ReturnType<typeof givingPayments>>
     chargedCents = safeInteger(chargedCents + payment.chargedCents)
     for (const allocation of payment.allocations) {
       const { amountCents, ...fund } = allocation
-      const key = JSON.stringify(fund)
+      // Display labels can change without changing the accounting destination.
+      const key = JSON.stringify([fund.reference, fund.accountingKey, fund.glCode, fund.project])
       const current = funds.get(key)
       funds.set(key, { ...fund, amountCents: safeInteger((current?.amountCents ?? 0) + amountCents) })
     }
