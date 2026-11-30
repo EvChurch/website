@@ -25,3 +25,24 @@ The original charge is retained after a refund. `refunded_cents` shows successfu
 Dispute status identifies card payments requiring review. Handle disputes and staff notifications in Stripe. This feature does not provide refund tools or generate annual charitable tax receipts. Donor-paid fees are separate and are not automatically classified as tax-receiptable donations.
 
 The CSV contains donor information. Keep it within authorised finance workflows.
+
+## Fetch giving through the finance API
+
+Finance can use the same API key used to read reimbursement reports. The key needs the existing **Reimbursements: read reports** permission, and its linked person must have current finance membership. No new permission or website administrator access is needed. Keys are managed under **API → API keys** in the administration area.
+
+Open the [API documentation](/api/v1/docs) and expand **Giving**. Both endpoints require `Authorization: Bearer YOUR_KEY`:
+
+- `/api/v1/giving/payments?month=2026-11` returns confirmed website one-off payments with their fund allocations and provider references.
+- `/api/v1/giving/summary?month=2026-11` returns totals by fund allocation.
+
+Add `&fundCode=GIVESUNDAY26` to either URL to select Give Sunday payments only. Omit it for all website one-off giving. Manual bank-transfer acknowledgements, recurring gifts, failed payments and sandbox data are excluded. This is not a report of all donations recorded in Rock.
+
+Choose a month as `YYYY-MM`. Months use New Zealand time, based on the provider observation timestamp, or the record creation timestamp when absent, matching the CSV date selection. Current months are partial. Reports can change after later reconciliation; `generatedAt` identifies when each response was produced. Responses contain at most 25,000 payments and fail rather than truncate if that limit is exceeded. Unknown or repeated parameters are rejected.
+
+Amounts are NZD cents. `giftCents` is the designated gift, `donorFeeCents` is the fee added to the donor's payment, and `chargedCents` is their sum. BlinkPay has a fixed 50-cent processing fee per payment, identified by `processorFeeSource: "fixed-contract"`; its processing net is the amount charged less 50 cents. Stripe processing fees and net use recorded provider values. Missing provider values stay null.
+
+Each payment appears once, with its allocations nested beneath it. Ordinary gifts have one allocation; Give Sunday payments may have several. Allocation amounts sum to the gift, excluding fees. The summary groups by the saved reference, accounting key, GL code, project and fund name. Do not combine ordinary Building with Give Sunday Build simply because their names are similar.
+
+Gift and allocation totals are before refunds. Successful and pending refund amounts, verification timestamps, dispute status and payout references are returned on payments. A null refund amount is not verified zero. The summary's `refundReview` counts payments with refunds, disputes or no refund verification; inspect payment records and provider reports before posting adjustments. Refunds are not automatically divided across allocations. Processor net describes the original charge before refund adjustments, not a confirmed bank payout.
+
+Keep keys and giving records within authorised finance workflows. Never put an API key in a URL or email it.

@@ -1,3 +1,4 @@
+import { givingApiPaths, givingApiSchemas } from '@/lib/giving/api/openapi'
 // This document is also served at /api/v1/openapi.json.
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
 const uuid = { type: 'string', format: 'uuid' }
@@ -15,8 +16,9 @@ const etagParameter = {name:'If-None-Match',in:'header',schema:{type:'string'},d
 export const openApi = {
   openapi:'3.1.1',
   info:{title:'Ev Church API',version:'1.0.0',license:{name:'GNU General Public License v3.0 only',identifier:'GPL-3.0-only'},description:'API v1 uses namespaced paths under /api/v1. Personal API keys are created by Payload admins. Permissions are intersected with the linked Rock person’s current access. API actions use the same approval rules and notifications as the website. Payment confirmation records an external payment; it never transfers money. Amounts are NZD integer minor units (cents). No claim editing, submission, or settings endpoints are exposed.'},
-  servers:[{url:'/api/v1'}],tags:[{name:'Reimbursements',description:'Retrieve claims and receipts, review reports, and confirm external payments.'}],security:[{apiKey:[]}],
+  servers:[{url:'/api/v1'}],tags:[{name:'Giving',description:'Read confirmed one-off gifts and monthly fund splits with existing finance credentials.'},{name:'Reimbursements',description:'Retrieve claims and receipts, review reports, and confirm external payments.'}],security:[{apiKey:[]}],
   paths:{
+    ...givingApiPaths(errorResponses),
     '/reimbursements/reports':{get:get('listReports','Poll visible reports in updated-time order',['reimbursements:reports:read'],ref('ReportPage'),[
       {name:'status',in:'query',schema:ref('Status')},{name:'updatedSince',in:'query',schema:{type:'string',format:'date-time'},description:'Inclusive lower bound. After reading all pages, use an overlapping lookback from syncUntil for the next poll. Periodically refresh without this filter for late commits and visibility changes; work queues can poll all reports in the target status.'},
       {name:'limit',in:'query',schema:{type:'integer',minimum:1,maximum:100,default:50}},{name:'cursor',in:'query',schema:{type:'string',maxLength:2048},description:'Opaque nextCursor from the prior response; keep status and updatedSince unchanged.'},etagParameter])},
@@ -28,6 +30,7 @@ export const openApi = {
     '/reimbursements/payments/confirm':{post:post('confirmPayments','Confirm one or several external payments atomically','reimbursements:payments:confirm',ref('PaymentConfirmation'),object({reports:{type:'array',items:object({id:uuid,version,status:{const:'paid'}})}}))},
   },
   components:{securitySchemes:{apiKey:{type:'http',scheme:'bearer',bearerFormat:'ev_api_…',description:'Scopes: reimbursements:reports:read, reimbursements:receipts:read, reimbursements:bank:read, reimbursements:reports:review, reimbursements:payments:confirm. Bank details require reimbursements:bank:read in addition to the report or PDF permission. Supply Authorization: Bearer YOUR_KEY. Never put the key in a URL.'}},schemas:{
+    ...givingApiSchemas,
     Status:{type:'string',enum:['draft','rc-approval','finance-approval','rejected','awaiting-payment','paid','cancelled']},
     Error:object({error:object({code:{type:'string'},message:{type:'string'}})}),
     Review:object({version,reason:{type:'string',maxLength:2000,default:''}},['version']),
