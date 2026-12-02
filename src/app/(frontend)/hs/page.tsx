@@ -89,7 +89,7 @@ export default function HealthSafetyPage() {
   return (
     <>
       {/* CTA Banner */}
-      <section className="bg-rich-red px-5 py-6 lg:px-8">
+      <section data-header-tone="light" className="bg-rich-red px-5 py-6 lg:px-8">
         <div className="mx-auto flex max-w-[80rem] flex-wrap items-center justify-between gap-4">
           <p className="text-sm font-semibold text-white">
             If you are experiencing an emergency, call 111 immediately.

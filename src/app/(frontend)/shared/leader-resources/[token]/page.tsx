@@ -25,7 +25,7 @@ export default async function SharedLeaderResourcePage({ params }: { params: Pro
   const { resource, sharer } = share
   const videoId = youtubeVideoId(resource.youtubeUrl)
 
-  return <div className="relative overflow-hidden bg-[radial-gradient(circle_at_18%_12%,rgba(226,42,48,0.32),transparent_34%),radial-gradient(circle_at_86%_78%,rgba(226,42,48,0.14),transparent_30%),linear-gradient(145deg,#0f0004,#21080d_55%,#0f0004)] pb-12 pt-24 sm:px-8 sm:pb-24 sm:pt-36">
+  return <div data-header-tone="light" className="relative overflow-hidden bg-[radial-gradient(circle_at_18%_12%,rgba(226,42,48,0.32),transparent_34%),radial-gradient(circle_at_86%_78%,rgba(226,42,48,0.14),transparent_30%),linear-gradient(145deg,#0f0004,#21080d_55%,#0f0004)] pb-12 pt-24 sm:px-8 sm:pb-24 sm:pt-36">
     <div
       aria-hidden="true"
       className="absolute inset-0 opacity-[0.06]"
