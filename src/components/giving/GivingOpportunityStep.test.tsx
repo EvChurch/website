@@ -25,6 +25,7 @@ describe('guided giving opportunities', () => {
     const html = renderToStaticMarkup(<GivingOpportunityStep id="greatest-need" locked={false} editing={false} {...actions} />)
     expect(html).toContain('Continue to payment')
     expect(html).toContain('Give one general gift and let Ev use it wherever it is needed most.')
+    expect(html).toContain('Given so far')
     expect(html).not.toContain('Review your gifts')
     expect(html).not.toContain('Skip this opportunity')
     expect(html).not.toContain('>Goal<')
