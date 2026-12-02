@@ -14,6 +14,9 @@ describe('existing campaign presentation',()=>{
     expect(html).toContain('sm:grid-cols-2 lg:grid-cols-3')
     expect(html.match(/data-campaign-card=/g)).toHaveLength(6)
     expect(html.match(/role="progressbar"/g)).toHaveLength(4)
+    const greatestNeed = html.split('data-campaign-card="greatest-need"')[1].split('</article>')[0]
+    expect(greatestNeed).toContain('Given so far')
+    expect(greatestNeed).not.toContain('>Goal<')
     for(const item of presentation.opportunities){
       expect(html).toContain(item.image.alt.replaceAll('&','&amp;').replaceAll('"','&quot;'))
       expect(html).toContain(item.description.replaceAll("'",'&#x27;'))

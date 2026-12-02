@@ -44,7 +44,7 @@ export function CampaignContent() {
           <div className="flex flex-1 flex-col p-6 lg:p-7">
             <h2 className="text-xl font-bold leading-heading text-brand-black">{opportunity.heading}</h2>
             <p className="mt-4 leading-relaxed text-dark-grey">{opportunity.description}</p>
-            {!['cambodia', 'greatest-need'].includes(opportunity.giftId) && <div className="mt-auto">
+            {opportunity.giftId !== 'cambodia' && <div className="mt-auto">
               <CampaignProgress showPending={false} progressKey={opportunity.giftId as CampaignProgressKey} title={opportunity.heading} values={CAMPAIGN_PROGRESS[opportunity.giftId as CampaignProgressKey]} />
             </div>}
           </div>

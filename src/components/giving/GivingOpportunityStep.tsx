@@ -43,13 +43,13 @@ export function GivingOpportunityStep({ id, amount, locked, editing, compact = f
       <div className={compact ? 'relative aspect-[16/7] overflow-hidden' : 'relative aspect-[3/2] md:aspect-auto md:min-h-96'}>
         {opportunity ? <MediaImage media={opportunity.image} mediaSize="large" fill sizes="(min-width: 768px) 50vw, 100vw" className="object-cover" />
           : <div className="flex h-full min-h-60 items-center justify-center bg-brand-black"><FiHeart aria-hidden="true" className="h-20 w-20 text-rich-red" strokeWidth={1} /></div>}
-        {!general && <>
+        <>
           <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-28 bg-linear-to-t from-black/85 via-black/35 to-transparent" />
           <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-24 backdrop-blur-[2px] [mask-image:linear-gradient(to_top,black,transparent)]" />
           <div className="absolute inset-x-0 bottom-0 px-4 pb-4 pt-8 sm:px-6">
             <CampaignProgress showPending={false} progressKey={id} title={gift.title} values={CAMPAIGN_PROGRESS[id]} overImage />
           </div>
-        </>}
+        </>
       </div>
       <div className={compact ? 'mx-auto max-w-2xl px-4 pt-5 sm:px-6' : 'p-6 sm:p-8'}>
         {(general || editing) && <p className="text-sm font-semibold text-rich-red">{general ? 'Give where it is needed most' : 'Edit your gift'}</p>}
