@@ -2,10 +2,20 @@
 
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { MemberAccountControl, type MemberDisplayProfile } from './MemberAccountControl'
 import { Header } from './Header'
+import SharedLeaderResourcePage from '@/app/(frontend)/shared/leader-resources/[token]/page'
+import HealthSafetyPage from '@/app/(frontend)/hs/page'
+
+vi.mock('@/lib/members/leader-resource-sharing', () => ({
+  getPublicLeaderResourceShare: async () => ({
+    resource: { title: 'Generosity 1', hosts: [], hasMemberStudy: false, hasLeaderNotes: false },
+    sharer: null,
+  }),
+}))
 
 const navigation = vi.hoisted(() => ({
   pathname: '/sermons',
@@ -458,6 +468,33 @@ describe('MemberAccountControl', () => {
       .toContain('text-white/90')
     expect(container.querySelector('header button[aria-label="Open menu"]')?.className)
       .toContain('text-white')
+  })
+
+  it.each([
+    {
+      pathname: `/shared/leader-resources/${'a'.repeat(32)}`,
+      page: () => SharedLeaderResourcePage({ params: Promise.resolve({ token: 'a'.repeat(32) }) }),
+    },
+    { pathname: '/hs', page: () => HealthSafetyPage() },
+  ])('uses light navigation over $pathname and dark navigation after scrolling', async ({ pathname, page }) => {
+    navigation.pathname = pathname
+    const main = document.createElement('main')
+    main.innerHTML = renderToStaticMarkup(await page())
+    document.body.append(main)
+    try {
+      await act(async () => root.render(<Header />))
+      expect(container.querySelector('header a[href="/events"]')?.className).toContain('text-white/90')
+      expect(container.querySelector('[data-header-menu]')?.className).toContain('text-white')
+
+      await act(async () => {
+        vi.stubGlobal('scrollY', 60)
+        window.dispatchEvent(new Event('scroll'))
+      })
+      expect(container.querySelector('header a[href="/events"]')?.className).toContain('text-brand-black/80')
+      expect(container.querySelector('header')?.className).toContain('bg-white/90')
+    } finally {
+      main.remove()
+    }
   })
 
   it('uses dark navigation when a public error page has no background', async () => {
