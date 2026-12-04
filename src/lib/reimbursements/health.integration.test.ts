@@ -2,13 +2,14 @@ import { Pool } from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { reimbursementEmailHealth } from './health'
 
-const url = process.env.REIMBURSEMENT_TEST_DATABASE_URL
+const url = process.env.REIMBURSEMENT_TEST_DATABASE_URL || process.env.GIVING_STRIPE_TEST_DATABASE_URL
 
 describe.skipIf(!url)('Reimbursement delivery monitoring', () => {
   let pool: Pool
   beforeAll(async () => {
     const target = new URL(url!)
-    if (!target.pathname.startsWith('/evchurch_dev_wt_') || !['', 'localhost', '127.0.0.1'].includes(target.hostname)) throw new Error('Use a local Codex worktree database only')
+    const testDatabase = target.pathname.startsWith('/evchurch_dev_wt_') || target.pathname === '/giving_stripe_test'
+    if (!testDatabase || !['', 'localhost', '127.0.0.1'].includes(target.hostname)) throw new Error('Use a local test database only')
     // One connection keeps these temporary tables isolated from the real tables.
     pool = new Pool({ connectionString: url, max: 1 })
     await pool.query(`
