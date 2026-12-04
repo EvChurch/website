@@ -20,7 +20,9 @@ export function CampaignContent() {
     cambodia,
   ]
   return <>
-    <PageHeaderBlockComponent {...presentation.header} theme="dark" />
+    <PageHeaderBlockComponent {...presentation.header} theme="dark">
+      <CampaignStartButton className="mt-7" />
+    </PageHeaderBlockComponent>
     <BlockquoteBlockComponent {...presentation.quote} style="centered" />
     <div id="campaign-options" className="scroll-mt-24 bg-white px-5 py-16 lg:px-8 lg:py-32">
       <ScrollReveal>
@@ -42,7 +44,7 @@ export function CampaignContent() {
           <div className="flex flex-1 flex-col p-6 lg:p-7">
             <h2 className="text-xl font-bold leading-heading text-brand-black">{opportunity.heading}</h2>
             <p className="mt-4 leading-relaxed text-dark-grey">{opportunity.description}</p>
-            {!['cambodia', 'greatest-need'].includes(opportunity.giftId) && <div className="mt-auto">
+            {opportunity.giftId !== 'cambodia' && <div className="mt-auto">
               <CampaignProgress showPending={false} progressKey={opportunity.giftId as CampaignProgressKey} title={opportunity.heading} values={CAMPAIGN_PROGRESS[opportunity.giftId as CampaignProgressKey]} />
             </div>}
           </div>

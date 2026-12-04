@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from 'react'
 import { FiArrowLeft, FiArrowRight, FiHeart } from 'react-icons/fi'
 import presentation from '@/lib/giving/campaign-presentation.json'
-import { GIVE_SUNDAY_GIFTS, GIVE_SUNDAY_SUGGESTED_AMOUNTS_MINOR } from '@/lib/giving/campaign'
+import { GIVE_SUNDAY_GIFTS, GIVE_SUNDAY_SUGGESTED_AMOUNTS_MINOR, GREATEST_NEED_DESCRIPTION } from '@/lib/giving/campaign'
 import { CAMPAIGN_PROGRESS, formatCampaignProgress } from '@/lib/giving/campaign-progress'
 import { MediaImage } from '@/components/media/MediaImage'
 import { CampaignProgress } from './CampaignProgress'
@@ -43,13 +43,13 @@ export function GivingOpportunityStep({ id, amount, locked, editing, compact = f
       <div className={compact ? 'relative aspect-[16/7] overflow-hidden' : 'relative aspect-[3/2] md:aspect-auto md:min-h-96'}>
         {opportunity ? <MediaImage media={opportunity.image} mediaSize="large" fill sizes="(min-width: 768px) 50vw, 100vw" className="object-cover" />
           : <div className="flex h-full min-h-60 items-center justify-center bg-brand-black"><FiHeart aria-hidden="true" className="h-20 w-20 text-rich-red" strokeWidth={1} /></div>}
-        {!general && <>
+        <>
           <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-28 bg-linear-to-t from-black/85 via-black/35 to-transparent" />
           <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-24 backdrop-blur-[2px] [mask-image:linear-gradient(to_top,black,transparent)]" />
           <div className="absolute inset-x-0 bottom-0 px-4 pb-4 pt-8 sm:px-6">
             <CampaignProgress showPending={false} progressKey={id} title={gift.title} values={CAMPAIGN_PROGRESS[id]} overImage />
           </div>
-        </>}
+        </>
       </div>
       <div className={compact ? 'mx-auto max-w-2xl px-4 pt-5 sm:px-6' : 'p-6 sm:p-8'}>
         {(general || editing) && <p className="text-sm font-semibold text-rich-red">{general ? 'Give where it is needed most' : 'Edit your gift'}</p>}
@@ -90,6 +90,7 @@ export function GivingOpportunityStep({ id, amount, locked, editing, compact = f
     </div>
     {!general && <div className={`mx-auto mt-6 max-w-2xl text-center ${compact ? 'px-4 sm:px-6' : ''}`}>
       <div className="flex items-center gap-3 text-sm text-mid-grey"><span className="h-px flex-1 bg-warm-grey" /><span>or</span><span className="h-px flex-1 bg-warm-grey" /></div>
+      <p className="mt-4 text-sm leading-relaxed text-dark-grey">{GREATEST_NEED_DESCRIPTION}</p>
       <button type="button" disabled={locked} onClick={onGreatestNeed} className="mt-6 font-semibold text-rich-red underline underline-offset-4 disabled:opacity-40">Give to greatest need</button>
     </div>}
   </div>
