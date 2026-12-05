@@ -9,6 +9,7 @@ describe('existing campaign presentation',()=>{
     const html=renderToStaticMarkup(<CampaignContent />)
     expect(html).toContain('Treasure what lasts forever.')
     expect(html).toContain('bg-brand-black lg:pb-20')
+    expect(html).toContain('bg-[linear-gradient(115deg,#480610_0%,#29050C_50%,#0F0004_100%)]')
     expect(html).toContain('font-serif text-h2')
     expect(html).toContain(presentation.header.description)
     expect(html).toContain('sm:grid-cols-2 lg:grid-cols-3')

@@ -20,7 +20,7 @@ export function CampaignContent() {
     cambodia,
   ]
   return <>
-    <PageHeaderBlockComponent {...presentation.header} theme="dark">
+    <PageHeaderBlockComponent {...presentation.header} theme="dark" className="bg-[linear-gradient(115deg,#480610_0%,#29050C_50%,#0F0004_100%)]">
       <CampaignStartButton className="mt-7" />
     </PageHeaderBlockComponent>
     <BlockquoteBlockComponent {...presentation.quote} style="centered" />
