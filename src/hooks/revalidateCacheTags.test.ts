@@ -8,6 +8,7 @@ vi.mock('next/server', () => ({ after }))
 
 import { CACHE_TAGS } from '@/lib/cache-tags'
 import { Announcements } from '@/collections/Announcements'
+import { Events } from '@/collections/Events'
 import { Media } from '@/collections/Media'
 import { Pages } from '@/collections/Pages'
 import { SiteSettings } from '@/globals/SiteSettings'
@@ -60,6 +61,17 @@ describe('createCacheInvalidationHook', () => {
     expect(revalidateTag).not.toHaveBeenCalled()
   })
 
+  it('invalidates event CMS edits while leaving local worker invalidation to the website endpoint', async () => {
+    const hooks = [Events.hooks!.afterChange![0], Events.hooks!.afterDelete![0]]
+    for (const hook of hooks) await hook({ req: { payloadAPI: 'local' } } as never)
+    expect(revalidateTag).not.toHaveBeenCalled()
+    for (const hook of hooks) await hook({ req: { payloadAPI: 'REST' } } as never)
+    expect(revalidateTag.mock.calls).toEqual([
+      [CACHE_TAGS.events, { expire: 0 }],
+      [CACHE_TAGS.events, { expire: 0 }],
+    ])
+  })
+
   it('is wired to editorial collection and global writes', async () => {
     const pageChange = Pages.hooks?.afterChange?.[0]
     const pageDelete = Pages.hooks?.afterDelete?.[0]
@@ -94,8 +106,10 @@ describe('createCacheInvalidationHook', () => {
       [CACHE_TAGS.pages, { expire: 0 }],
       [CACHE_TAGS.pages, { expire: 0 }],
       [CACHE_TAGS.rockForms, { expire: 0 }],
+      [CACHE_TAGS.events, { expire: 0 }],
       [CACHE_TAGS.pages, { expire: 0 }],
       [CACHE_TAGS.rockForms, { expire: 0 }],
+      [CACHE_TAGS.events, { expire: 0 }],
       [CACHE_TAGS.announcements, { expire: 0 }],
       [CACHE_TAGS.announcements, { expire: 0 }],
       [CACHE_TAGS.siteSettings, { expire: 0 }],
