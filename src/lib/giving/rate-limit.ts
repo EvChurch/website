@@ -7,6 +7,9 @@ const CLIENT_MAXIMUM = 20
 const IDENTITY_MAXIMUM = 10
 const MEMBER_CLIENT_MAXIMUM = 100
 const MEMBER_IDENTITY_MAXIMUM = 50
+// Shared church Wi-Fi exits: exempt only the anonymous address bucket.
+// Identity limits and trusted Cloudflare client-address validation still apply.
+const CHURCH_WIFI_ADDRESSES = new Set(['122.62.48.226', '101.100.152.138'])
 
 export interface GivingRateLimitStore {
   increment(input: { bucketDigest: string; scope: 'client' | 'identity'; windowStartedAt: Date; expiresAt: Date }): Promise<number>
@@ -42,6 +45,7 @@ export async function enforceGivingRateLimits(input: { address: string; email: s
     { scope: 'identity' as const, value: input.memberSubject ?? input.email.normalize('NFC').trim().toLowerCase(), maximum: input.memberSubject ? MEMBER_IDENTITY_MAXIMUM : IDENTITY_MAXIMUM },
   ]
   for (const bucket of buckets) {
+    if (bucket.scope === 'client' && !input.memberSubject && CHURCH_WIFI_ADDRESSES.has(input.address)) continue
     const count = await input.store.increment({ bucketDigest: digest(bucket.scope,bucket.value), scope: bucket.scope, windowStartedAt, expiresAt })
     if (!Number.isSafeInteger(count) || count < 1) throw new Error('Giving rate limit unavailable')
     if (count > bucket.maximum) throw new GivingRateLimitError(Math.max(1,Math.ceil((windowStartedAt.getTime()+WINDOW_MS-now)/1000)))

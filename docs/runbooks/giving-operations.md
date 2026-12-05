@@ -46,6 +46,8 @@ Exact admins may create, order, activate and deactivate public funds. There must
 
 ## Acquisition incidents
 
+Anonymous giving checkouts normally share a 20-attempt limit per public IP per 10-minute window, plus a 10-attempt limit per email. The church Wi-Fi exits `122.62.48.226` and `101.100.152.138` are exempt from the shared IP bucket in `src/lib/giving/rate-limit.ts`; per-person limits, signed-in member limits, Turnstile and trusted Cloudflare address validation remain active. The exemption applies to card, BlinkPay and bank-transfer preparation. Update the exact-address set through a reviewed deployment when church connections change. Adding replicas does not change these database-backed limits.
+
 If new giving acquisition must stop, disable the approved PostHog acquisition audience and keep compatible webhook ingestion, reconciliation, Payload administration and cancellation running for existing schedules. Production credentials, subscription registration, rotation, rollout and real-money smoke procedures belong in the release runbook, not here.
 
 ## Stripe card giving
