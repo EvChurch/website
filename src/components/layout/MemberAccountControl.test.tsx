@@ -474,17 +474,26 @@ describe('MemberAccountControl', () => {
     {
       pathname: `/shared/leader-resources/${'a'.repeat(32)}`,
       page: () => SharedLeaderResourcePage({ params: Promise.resolve({ token: 'a'.repeat(32) }) }),
+      tone: 'light',
+      navClass: 'text-white/90',
+      menuClass: 'text-white',
     },
-    { pathname: '/hs', page: () => HealthSafetyPage() },
-  ])('uses light navigation over $pathname and dark navigation after scrolling', async ({ pathname, page }) => {
+    {
+      pathname: '/hs',
+      page: () => HealthSafetyPage(),
+      tone: 'dark',
+      navClass: 'text-brand-black/80',
+      menuClass: 'text-brand-black',
+    },
+  ])('uses $tone navigation over $pathname and dark navigation after scrolling', async ({ pathname, page, navClass, menuClass }) => {
     navigation.pathname = pathname
     const main = document.createElement('main')
     main.innerHTML = renderToStaticMarkup(await page())
     document.body.append(main)
     try {
       await act(async () => root.render(<Header />))
-      expect(container.querySelector('header a[href="/events"]')?.className).toContain('text-white/90')
-      expect(container.querySelector('[data-header-menu]')?.className).toContain('text-white')
+      expect(container.querySelector('header a[href="/events"]')?.className).toContain(navClass)
+      expect(container.querySelector('[data-header-menu]')?.className).toContain(menuClass)
 
       await act(async () => {
         vi.stubGlobal('scrollY', 60)
