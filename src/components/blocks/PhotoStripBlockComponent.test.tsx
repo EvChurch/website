@@ -40,7 +40,8 @@ describe('PhotoStripBlockComponent', () => {
     const markup = renderToStaticMarkup(<PhotoStripBlockComponent images={
       Array.from({ length: 5 }, (_, i) => ({ image: `/photo-${i}.jpg` }))
     } />)
-    expect(markup).toContain('Next photos')
+    expect(markup).toContain('Photo gallery')
+    expect(markup).not.toContain('<button')
     expect(markup).toContain('aria-hidden="true"')
     expect(markup.match(/h-72 lg:h-96  w-auto/g)).toHaveLength(3)
     expect(markup).not.toContain('@keyframes')

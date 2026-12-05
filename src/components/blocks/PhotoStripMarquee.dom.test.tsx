@@ -111,14 +111,10 @@ describe('PhotoStripMarquee', () => {
     expect(position()).toBe('translateX(-101px)')
   })
 
-  it('disables automatic motion dynamically while keeping manual controls and touch browsing', async () => {
+  it('disables automatic motion dynamically while keeping touch browsing', async () => {
     reduced = true
     tick(0); tick(50)
     expect(position()).toBe('')
-    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Next photos"]')!.click())
-    expect(position()).toBe('translateX(-300px)')
-    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Previous photos"]')!.click())
-    expect(position()).toBe('translateX(0px)')
     await pointer('pointerdown', 100)
     await pointer('pointermove', 0)
     await pointer('pointerup', 0)
@@ -140,19 +136,15 @@ describe('PhotoStripMarquee', () => {
     expect(track.children[0].innerHTML).toBe(track.children[4].innerHTML)
   })
 
-  it('pauses for keyboard focus and the explicit pause control', async () => {
+  it('pauses while gallery content has keyboard focus', async () => {
     tick(0)
-    const next = container.querySelector<HTMLButtonElement>('[aria-label="Next photos"]')!
-    await act(async () => next.focus())
+    const image = track.querySelector('img')!
+    image.tabIndex = 0
+    await act(async () => image.focus())
     tick(50)
     expect(position()).toBe('translateX(0px)')
-    await act(async () => next.blur())
-    const pause = container.querySelector<HTMLButtonElement>('[aria-pressed]')!
-    await act(async () => pause.click())
-    tick(100); tick(150)
-    expect(position()).toBe('translateX(0px)')
-    await act(async () => pause.click())
-    tick(200); tick(250)
+    await act(async () => image.blur())
+    tick(100)
     expect(position()).toBe('translateX(-1px)')
   })
 })
