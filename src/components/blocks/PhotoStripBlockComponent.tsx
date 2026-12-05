@@ -1,6 +1,7 @@
 import { MediaImage } from '@/components/media/MediaImage'
 import type { PayloadMediaImage } from '@/lib/payload-media'
 import { ScrollReveal } from '@/components/ui/ScrollReveal'
+import { PhotoStripMarquee } from './PhotoStripMarquee'
 
 interface PhotoImage {
   image: (PayloadMediaImage & { url: string; alt: string }) | string
@@ -112,7 +113,6 @@ export function PhotoStripBlockComponent({ layout: layoutProp, images }: PhotoSt
   // Auto-scrolling marquee on both mobile and desktop
   // Falls back to static staggered grid when fewer than 5 images
   const useMarquee = images.length >= 5
-  const marqueeImages = useMarquee ? [...images, ...images] : images
 
   if (!useMarquee) {
     // Static fallback for few images
@@ -143,45 +143,19 @@ export function PhotoStripBlockComponent({ layout: layoutProp, images }: PhotoSt
   }
 
   return (
-    <section className="overflow-hidden bg-white py-16 lg:py-24">
-      <div
-        className="marquee-strip flex items-start gap-3 lg:gap-4"
-        style={{ width: 'max-content' }}
-      >
-        {marqueeImages.map((img, i) => {
-          const heightClass = heightPatterns[i % heightPatterns.length]
-          const marginClass = marginPatterns[i % marginPatterns.length]
-          return (
-            <MediaImage
-              key={i}
-              media={img.image}
-              mediaSize="medium"
-              width={600}
-              height={800}
-              sizes="(max-width: 1024px) 70vw, 300px"
-              className={`${heightClass} ${marginClass} w-auto shrink-0 rounded-lg object-cover`}
-            />
-          )
-        })}
-      </div>
-      <style>{`
-        .marquee-strip {
-          animation: marquee 50s linear infinite;
-        }
-        @media (min-width: 1024px) {
-          .marquee-strip { animation-duration: 70s; }
-        }
-        .marquee-strip:hover {
-          animation-play-state: paused;
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .marquee-strip { animation: none; }
-        }
-        @keyframes marquee {
-          0% { transform: translateX(0); }
-          100% { transform: translateX(-50%); }
-        }
-      `}</style>
-    </section>
+    <PhotoStripMarquee>
+      {images.map((img, i) => (
+        <MediaImage
+          key={i}
+          media={img.image}
+          mediaSize="medium"
+          width={600}
+          height={800}
+          sizes="(max-width: 1024px) 70vw, 300px"
+          draggable={false}
+          className={`${heightPatterns[i % heightPatterns.length]} ${marginPatterns[i % marginPatterns.length]} w-auto shrink-0 rounded-lg object-cover`}
+        />
+      ))}
+    </PhotoStripMarquee>
   )
 }
