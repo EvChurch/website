@@ -18,10 +18,15 @@ export const LIVE_FUNDS = [
 ] as const
 
 export function liveContribution(receipts: CampaignReceipts, key: keyof CampaignReceipts) {
-  return key === 'greatest-need' ? 0 : Math.min(receipts[key] ?? 0, CAMPAIGN_FUND_GOALS[key])
+  return receipts[key] ?? 0
 }
 export function liveTotal(receipts: CampaignReceipts) {
   return LIVE_FUNDS.reduce((sum, { key }) => sum + liveContribution(receipts, key), 0)
+}
+export function liveGoal(receipts: CampaignReceipts) {
+  return LIVE_FUNDS.reduce((sum, { key }) => sum + (key === 'greatest-need'
+    ? liveContribution(receipts, key)
+    : Math.max(CAMPAIGN_FUND_GOALS[key], liveContribution(receipts, key))), 0)
 }
 export interface LiveProgress {
   campus: LiveCampus

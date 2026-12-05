@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { CAMPAIGN_FUND_GOALS } from '@/lib/giving/campaign-progress'
-import { LIVE_CAMPUSES, LIVE_FUNDS, LIVE_GOAL, liveContribution, liveTotal, parseLiveProgress, type LiveCampus, type LiveProgress } from '@/lib/giving/live-progress'
+import { LIVE_CAMPUSES, LIVE_FUNDS, LIVE_GOAL, liveContribution, liveGoal, liveTotal, parseLiveProgress, type LiveCampus, type LiveProgress } from '@/lib/giving/live-progress'
 
 const circumference = 2 * Math.PI * 106
 const money = (value: number) => new Intl.NumberFormat('en-NZ', { style: 'currency', currency: 'NZD', maximumFractionDigits: 2 }).format(value / 100).replace(/\.00$/, '')
@@ -49,7 +49,8 @@ export function GivingLiveTracker() {
 
   const current = data?.campus === campus ? data : null
   const total = current ? liveTotal(current.receipts) : null
-  const percent = total === null ? null : Math.round(total / LIVE_GOAL * 100)
+  const goal = current ? liveGoal(current.receipts) : LIVE_GOAL
+  const percent = total === null ? null : Math.round(total / goal * 100)
   let offset = 0
   return <main className="mx-auto max-w-[460px] px-6 pt-[max(22px,env(safe-area-inset-top))] pb-[max(24px,env(safe-area-inset-bottom))]">
     <header className="mb-6 flex items-center justify-between gap-4">
@@ -66,11 +67,11 @@ export function GivingLiveTracker() {
       </select>
     </label>
     <div className="relative mx-auto my-6 size-[248px] max-[375px]:size-[220px]" role="img"
-      aria-label={total === null ? 'Giving progress loading' : `${money(total)} given, ${percent}% of ${money(LIVE_GOAL)} target`}>
+      aria-label={total === null ? 'Giving progress loading' : `${money(total)} given, ${percent}% of ${money(goal)} target`}>
       <svg viewBox="0 0 240 240" aria-hidden="true" className="size-full -rotate-90 fill-none stroke-[16]">
         <circle cx="120" cy="120" r="106" stroke="#2d2025" />
         {LIVE_FUNDS.map(({ key, color }) => {
-          const length = current ? liveContribution(current.receipts, key) / LIVE_GOAL * circumference : 0
+          const length = current ? liveContribution(current.receipts, key) / goal * circumference : 0
           const start = offset; offset += length
           return <circle key={key} cx="120" cy="120" r="106" stroke={color} strokeDasharray={`${length} ${circumference - length}`} strokeDashoffset={-start}
             className="motion-safe:transition-[stroke-dasharray,stroke-dashoffset] motion-safe:duration-500" />
@@ -83,7 +84,8 @@ export function GivingLiveTracker() {
     </div>
     <h2 className="text-center text-[15px] font-medium text-white/65">Given so far</h2>
     <p className="text-center text-[44px] font-bold tracking-[-.045em] tabular-nums">{total === null ? '—' : money(total)}</p>
-    <p className="mt-1 mb-6 text-center text-sm text-white/65">Towards our {money(LIVE_GOAL)} target</p>
+    <p className="mt-1 mb-6 text-center text-sm text-white/65">Towards our {money(LIVE_GOAL)}{goal > LIVE_GOAL && <> + {money(goal - LIVE_GOAL)} = {money(goal)}</>} target</p>
+    {goal > LIVE_GOAL && <p className="-mt-4 mb-6 text-center text-xs text-white/65">Includes Greatest Need and giving above fund targets.</p>}
     <dl aria-label="Giving by fund">
       {LIVE_FUNDS.map(({ key, label, color }) => {
         const amount = current?.receipts[key] ?? null
