@@ -23,7 +23,10 @@ describe('giving client address trust', () => {
 })
 
 describe('giving checkout limits', () => {
-  beforeEach(() => vi.stubEnv('GIVING_RATE_LIMIT_SECRET', 'r'.repeat(32)))
+  beforeEach(() => {
+    vi.stubEnv('GIVING_RATE_LIMIT_SECRET', 'r'.repeat(32))
+    vi.stubEnv('GIVING_RATE_LIMIT_EXEMPT_IPS', '122.62.48.226,101.100.152.138')
+  })
   afterEach(() => vi.unstubAllEnvs())
 
   it('allows a human to retry ten times in one window before limiting the identity', async () => {
@@ -129,5 +132,20 @@ describe('giving checkout limits', () => {
       await enforceGivingRateLimits({ address, email: 'giver-0@example.com', store, now })
     }
     await expect(enforceGivingRateLimits({ address, email: 'giver-0@example.com', store, now })).rejects.toBeInstanceOf(GivingRateLimitError)
+  })
+
+  it.each([undefined, '', 'invalid,*,122.62.48.0/24'])('keeps IP limits when exemptions are absent or invalid: %s', async (value) => {
+    vi.stubEnv('GIVING_RATE_LIMIT_EXEMPT_IPS', value)
+    const increment = vi.fn(async () => 21)
+    await expect(enforceGivingRateLimits({ address: '122.62.48.226', email: 'giver@example.com', store: { increment } })).rejects.toBeInstanceOf(GivingRateLimitError)
+    expect(increment).toHaveBeenCalledWith(expect.objectContaining({ scope: 'client' }))
+  })
+
+  it('uses the configured addresses, trims whitespace and removes old exemptions', async () => {
+    vi.stubEnv('GIVING_RATE_LIMIT_EXEMPT_IPS', ' invalid, 203.0.113.42 , ')
+    const increment = vi.fn(async (input: { scope: 'client' | 'identity' }) => input.scope === 'client' ? 21 : 1)
+    await expect(enforceGivingRateLimits({ address: '203.0.113.42', email: 'giver@example.com', store: { increment } })).resolves.toBeUndefined()
+    expect(increment).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ scope: 'identity' }))
+    await expect(enforceGivingRateLimits({ address: '122.62.48.226', email: 'giver@example.com', store: { increment } })).rejects.toBeInstanceOf(GivingRateLimitError)
   })
 })
