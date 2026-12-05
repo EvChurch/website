@@ -41,10 +41,10 @@ export const Media: CollectionConfig = {
     beforeOperation: [loadMediaFileForFocalPoint],
     afterChange: [
       generateBlurPlaceholder,
-      createCacheInvalidationHook(CACHE_TAGS.pages, CACHE_TAGS.rockForms),
+      createCacheInvalidationHook(CACHE_TAGS.pages, CACHE_TAGS.rockForms, CACHE_TAGS.events),
     ],
     afterDelete: [
-      createCacheInvalidationHook(CACHE_TAGS.pages, CACHE_TAGS.rockForms),
+      createCacheInvalidationHook(CACHE_TAGS.pages, CACHE_TAGS.rockForms, CACHE_TAGS.events),
     ],
   },
   access: {

@@ -3,6 +3,7 @@ import Link from 'next/link'
 
 import RichText from '@/components/blocks/RichTextRenderer'
 import { EventImage } from '@/components/events/EventImage'
+import { EventGallery } from '@/components/events/EventGallery'
 import { EventRegistrationAction } from '@/components/events/EventRegistrationAction'
 import { EventSharing } from '@/components/events/EventSharing'
 import { EventStatus } from '@/components/events/EventStatus'
@@ -188,6 +189,7 @@ export default async function EventDetailPage({ params }: Props) {
           </aside>
         </div>
       </section>
+      <EventGallery images={event.galleryImages} />
     </div>
   )
 }
