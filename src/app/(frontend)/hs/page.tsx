@@ -88,21 +88,6 @@ const resources = [
 export default function HealthSafetyPage() {
   return (
     <>
-      {/* CTA Banner */}
-      <section data-header-tone="light" className="bg-rich-red px-5 py-6 lg:px-8">
-        <div className="mx-auto flex max-w-[80rem] flex-wrap items-center justify-between gap-4">
-          <p className="text-sm font-semibold text-white">
-            If you are experiencing an emergency, call 111 immediately.
-          </p>
-          <a
-            href="/contact"
-            className="inline-flex items-center justify-center rounded-md bg-white px-5 py-2 text-sm font-semibold text-rich-red transition-all duration-200 hover:bg-warm-white active:scale-[0.97]"
-          >
-            Report a concern
-          </a>
-        </div>
-      </section>
-
       {/* Hero / Overview */}
       <section className="bg-warm-white px-5 py-24 lg:px-8 lg:py-32">
         <div className="mx-auto max-w-[80rem]">
