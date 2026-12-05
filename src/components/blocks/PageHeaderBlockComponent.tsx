@@ -3,6 +3,7 @@ import { ScrollReveal } from '@/components/ui/ScrollReveal'
 
 interface PageHeaderBlockProps {
   children?: ReactNode
+  className?: string
   eyebrow?: string | null
   heading: string
   description?: string | null
@@ -12,6 +13,7 @@ interface PageHeaderBlockProps {
 
 export function PageHeaderBlockComponent({
   children,
+  className = '',
   eyebrow,
   heading,
   description,
@@ -27,7 +29,7 @@ export function PageHeaderBlockComponent({
       data-header-tone={isDark ? 'light' : 'dark'}
       className={`px-5 pb-8 pt-32 lg:px-8 lg:pt-40 ${
         isDark ? 'bg-brand-black lg:pb-20' : 'bg-warm-white'
-      }`}
+      } ${className}`}
     >
       <div className="mx-auto max-w-[80rem]">
         <ScrollReveal>
