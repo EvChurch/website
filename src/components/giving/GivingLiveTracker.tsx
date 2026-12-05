@@ -1,0 +1,108 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import { CAMPAIGN_FUND_GOALS } from '@/lib/giving/campaign-progress'
+import { LIVE_CAMPUSES, LIVE_FUNDS, LIVE_GOAL, liveContribution, liveTotal, parseLiveProgress, type LiveCampus, type LiveProgress } from '@/lib/giving/live-progress'
+
+const circumference = 2 * Math.PI * 106
+const money = (value: number) => new Intl.NumberFormat('en-NZ', { style: 'currency', currency: 'NZD', maximumFractionDigits: 2 }).format(value / 100).replace(/\.00$/, '')
+const time = (value: string) => new Date(value).toLocaleTimeString('en-NZ', { hour: 'numeric', minute: '2-digit', second: '2-digit', timeZone: 'Pacific/Auckland' })
+
+export function GivingLiveTracker() {
+  const [campus, setCampus] = useState<LiveCampus>('all')
+  const [data, setData] = useState<LiveProgress | null>(null)
+  const [unavailable, setUnavailable] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const refresh = useRef<() => void>(() => {})
+
+  useEffect(() => {
+    let active = true, inFlight = false
+    let controller: AbortController | undefined
+    const load = async () => {
+      if (inFlight) return
+      inFlight = true
+      setLoading(true)
+      controller = new AbortController()
+      const timeout = window.setTimeout(() => controller?.abort(), 30_000)
+      try {
+        const response = await fetch(`/api/giving/campaign-progress/live?campus=${campus}`, { cache: 'no-store', signal: controller.signal })
+        if (!response.ok) throw new Error('Totals unavailable')
+        const next = parseLiveProgress(await response.json(), campus)
+        if (active) { setData(next); setUnavailable(false) }
+      } catch { if (active) setUnavailable(true) }
+      finally { window.clearTimeout(timeout); inFlight = false; if (active) setLoading(false) }
+    }
+    refresh.current = () => { void load() }
+    setUnavailable(false)
+    void load()
+    const resume = () => { if (!document.hidden) void load() }
+    const timer = window.setInterval(resume, 5_000)
+    document.addEventListener('visibilitychange', resume)
+    window.addEventListener('focus', resume)
+    window.addEventListener('online', resume)
+    return () => {
+      active = false; controller?.abort(); window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', resume)
+      window.removeEventListener('focus', resume); window.removeEventListener('online', resume)
+    }
+  }, [campus])
+
+  const current = data?.campus === campus ? data : null
+  const total = current ? liveTotal(current.receipts) : null
+  const percent = total === null ? null : Math.round(total / LIVE_GOAL * 100)
+  let offset = 0
+  return <main className="mx-auto max-w-[460px] px-6 pt-[max(22px,env(safe-area-inset-top))] pb-[max(24px,env(safe-area-inset-bottom))]">
+    <header className="mb-6 flex items-center justify-between gap-4">
+      <h1 className="text-[26px] font-bold tracking-tight">One-off giving</h1>
+      <img src="/images/global/ev-church-logo.png" alt="Ev Church" width={60} height={60} />
+    </header>
+    <label className="flex items-center justify-between gap-4 text-sm text-white/65">
+      Campus
+      <select aria-label="Campus" value={campus} onChange={event => {
+        const choice = LIVE_CAMPUSES.find(item => item.key === event.target.value)
+        if (choice) setCampus(choice.key)
+      }} className="min-h-11 rounded-lg border border-white/15 bg-[#2d2025] px-3 text-warm-white">
+        {LIVE_CAMPUSES.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
+      </select>
+    </label>
+    <div className="relative mx-auto my-6 size-[248px] max-[375px]:size-[220px]" role="img"
+      aria-label={total === null ? 'Giving progress loading' : `${money(total)} given, ${percent}% of ${money(LIVE_GOAL)} target`}>
+      <svg viewBox="0 0 240 240" aria-hidden="true" className="size-full -rotate-90 fill-none stroke-[16]">
+        <circle cx="120" cy="120" r="106" stroke="#2d2025" />
+        {LIVE_FUNDS.map(({ key, color }) => {
+          const length = current ? liveContribution(current.receipts, key) / LIVE_GOAL * circumference : 0
+          const start = offset; offset += length
+          return <circle key={key} cx="120" cy="120" r="106" stroke={color} strokeDasharray={`${length} ${circumference - length}`} strokeDashoffset={-start}
+            className="motion-safe:transition-[stroke-dasharray,stroke-dashoffset] motion-safe:duration-500" />
+        })}
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className="text-[62px] leading-tight font-bold tracking-[-.06em] tabular-nums">{percent === null ? '—' : `${percent}%`}</span>
+        <span className="mt-1 text-[13px] text-white/65">of our target</span>
+      </div>
+    </div>
+    <h2 className="text-center text-[15px] font-medium text-white/65">Given so far</h2>
+    <p className="text-center text-[44px] font-bold tracking-[-.045em] tabular-nums">{total === null ? '—' : money(total)}</p>
+    <p className="mt-1 mb-6 text-center text-sm text-white/65">Towards our {money(LIVE_GOAL)} target</p>
+    <dl aria-label="Giving by fund">
+      {LIVE_FUNDS.map(({ key, label, color }) => {
+        const amount = current?.receipts[key] ?? null
+        const goal = key === 'greatest-need' ? null : CAMPAIGN_FUND_GOALS[key]
+        return <div key={key} className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1.5 border-t border-white/15 py-[13px]">
+          <dt className="flex items-center gap-2.5 text-[15px]"><span aria-hidden="true" className="size-2 rounded-full" style={{ background: color }} />{label}</dt>
+          <dd className="text-lg font-semibold tabular-nums">{amount === null ? '—' : money(amount)}</dd>
+          {goal !== null && <div className="col-span-2 pl-[18px] text-[11px] text-white/65">
+            {amount === null ? '—' : `${Math.round(amount / goal * 100)}%`} of {money(goal)}
+            <div className="mt-1 h-[3px] overflow-hidden rounded bg-[#2d2025]"><span className="block h-full motion-safe:transition-[width]" style={{ background: color, width: `${Math.min(100, (amount ?? 0) / goal * 100)}%` }} /></div>
+          </div>}
+        </div>
+      })}
+    </dl>
+    <footer className="flex items-center justify-between gap-3 border-t border-white/15 pt-4">
+      <span role="status" className="text-[11px] leading-relaxed text-white/65">{unavailable
+        ? current ? `Update failed · Last success ${time(current.updatedAt)}` : 'Totals unavailable · Retrying automatically'
+        : current ? `Updated ${time(current.updatedAt)}` : 'Loading totals…'}</span>
+      <button type="button" disabled={loading} onClick={() => refresh.current()} className="min-h-11 rounded-full bg-[#2d2025] px-4 py-3 text-xs font-medium disabled:opacity-60">Refresh</button>
+    </footer>
+  </main>
+}
