@@ -24,10 +24,10 @@ export function CampaignContent() {
       <CampaignStartButton className="mt-7" />
     </PageHeaderBlockComponent>
     <BlockquoteBlockComponent {...presentation.quote} style="centered" />
-    <div id="campaign-options" className="scroll-mt-24 bg-white px-5 py-16 lg:px-8 lg:py-32">
+    <div id="campaign-options" className="scroll-mt-24 bg-white px-5 pb-16 lg:px-8 lg:pb-32">
       <ScrollReveal>
         <div className="mx-auto max-w-3xl text-center">
-          <h2 className="mt-3 text-h2 leading-heading text-brand-black">{presentation.intro.heading}</h2>
+          <h2 className="text-h2 leading-heading text-brand-black">{presentation.intro.heading}</h2>
           <p className="mt-6 text-lg leading-body-lg text-dark-grey">{presentation.intro.description}</p>
           <CampaignStartButton />
         </div>
