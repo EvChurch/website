@@ -46,7 +46,7 @@ const resources = [
   {
     title: 'First aid',
     description:
-      'Trained first aiders are present at every service and event. First aid kits and AED defibrillators are available at all campuses.',
+      'Trained first aiders are present at every service and event. First aid kits are available at all campuses.',
     icon: (
       <svg className="h-7 w-7" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" aria-hidden="true">
         <path strokeLinecap="round" strokeLinejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z" />
@@ -88,21 +88,6 @@ const resources = [
 export default function HealthSafetyPage() {
   return (
     <>
-      {/* CTA Banner */}
-      <section data-header-tone="light" className="bg-rich-red px-5 py-6 lg:px-8">
-        <div className="mx-auto flex max-w-[80rem] flex-wrap items-center justify-between gap-4">
-          <p className="text-sm font-semibold text-white">
-            If you are experiencing an emergency, call 111 immediately.
-          </p>
-          <a
-            href="/contact"
-            className="inline-flex items-center justify-center rounded-md bg-white px-5 py-2 text-sm font-semibold text-rich-red transition-all duration-200 hover:bg-warm-white active:scale-[0.97]"
-          >
-            Report a concern
-          </a>
-        </div>
-      </section>
-
       {/* Hero / Overview */}
       <section className="bg-warm-white px-5 py-24 lg:px-8 lg:py-32">
         <div className="mx-auto max-w-[80rem]">
@@ -121,6 +106,20 @@ export default function HealthSafetyPage() {
                 and events meet the highest standards of care.
               </p>
             </ScrollReveal>
+            <div className="mt-8 flex flex-col items-stretch justify-center gap-4 sm:flex-row sm:flex-wrap">
+              <Button
+                href="https://docs.google.com/forms/d/e/1FAIpQLSdAqhI5AUqEGTSwBKCY_DkpslWfvRwm7veJG1tS6X2nbao5vg/viewform"
+                size="large"
+              >
+                Hazard Identification Form
+              </Button>
+              <Button
+                href="https://docs.google.com/forms/d/e/1FAIpQLSc_UAXLIXU7_GKrqBOZEy1aJlu29gwihKbK837WaGj_fMa1Qw/viewform"
+                size="large"
+              >
+                Incident &amp; Accident Form
+              </Button>
+            </div>
           </div>
         </div>
       </section>
@@ -136,6 +135,33 @@ export default function HealthSafetyPage() {
               Policies and resources
             </h2>
           </ScrollReveal>
+
+          <div className="mt-8 grid gap-6 sm:grid-cols-2">
+            <div>
+              <Button
+                href="https://docs.google.com/document/d/1hfXJPTX8BslkoiW7WEJ3yJh3R5gD46c5sHDRvrh7t-Y/edit?tab=t.0#heading=h.s2f0nv7oo19q"
+                variant="secondary"
+              >
+                Health &amp; Safety Statement
+              </Button>
+              <p className="mt-3 text-[0.9375rem] leading-relaxed text-dark-grey">
+                A summary statement of how Auckland Ev aims to ensure that our people
+                are carrying out the objectives of the church in a safe and healthy way.
+              </p>
+            </div>
+            <div>
+              <Button
+                href="https://drive.google.com/file/d/1a5f6_v-TfOMF5A7Syf3blQE6NGOdoRMt/view?usp=sharing"
+                variant="secondary"
+              >
+                Training Leaflet
+              </Button>
+              <p className="mt-3 text-[0.9375rem] leading-relaxed text-dark-grey">
+                A simple info leaflet that every worker &amp; volunteer worker must go
+                through when serving at Auckland Ev.
+              </p>
+            </div>
+          </div>
 
           <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {resources.map((item, i) => (
@@ -183,6 +209,20 @@ export default function HealthSafetyPage() {
               questions or need to report a concern, please get in touch.
               All reports are handled confidentially.
             </p>
+            <div className="mt-6 space-y-2 text-lg text-dark-grey">
+              <p className="font-semibold text-brand-black">Health and Safety Coordinator</p>
+              <p className="font-semibold text-brand-black">HSC Chair: Austin Ibarra</p>
+              <p>
+                <a className="text-deep-red underline underline-offset-4 hover:text-brand-black" href="tel:+64210780985">
+                  021 078 0985
+                </a>
+              </p>
+              <p>
+                <a className="text-deep-red underline underline-offset-4 hover:text-brand-black" href="mailto:austin@ev.church">
+                  austin@ev.church
+                </a>
+              </p>
+            </div>
             <div className="mt-10">
               <Button href="/contact" size="large">
                 Contact us

@@ -33,6 +33,8 @@ Open the [**Payment queue**](/members/reimbursements/payment-queue) to see repor
 
 After finance approval, the report moves to **Awaiting payment**. Finance receives an email with payment details and a PDF expense summary. For ordinary purposes, the purpose approver receives a summary without bank details. The PDF records the campus and purpose and includes the expenses in a table, followed by the receipts. Shared receipts appear once. Receipt pages contain the uploaded image or original PDF pages, without added headings or branding. Receipts can also be viewed through the website.
 
+Emails normally send within five minutes. If an email is missing, check **Approvals** or **Payment queue** directly; reports remain available there. The website team is alerted when notification delivery fails or falls behind. [Contact us](/contact) if you need help.
+
 Make the bank payment outside the website using the supplied payment details. The website does not transfer money or send the claim to an accounting system.
 
 If a report awaiting payment needs changes, open it, enter a reason, and choose **Return for changes**. The claimant must correct and resubmit it through the approval process.
