@@ -14,7 +14,6 @@ export function PhotoStripMarquee({ children }: { children: ReactNode }) {
     lastX: number
     axis: 'x' | 'y' | null
   } | null>(null)
-  const [paused, setPaused] = useState(false)
   const [copies, setCopies] = useState(3)
 
   function move(distance: number) {
@@ -53,7 +52,7 @@ export function PhotoStripMarquee({ children }: { children: ReactNode }) {
     function animate(time: number) {
       const elapsed = previous === undefined ? 0 : Math.min(time - previous, 64)
       previous = time
-      if (!reducedMotion.matches && !paused && !hovered.current && !focused.current && !gesture.current) {
+      if (!reducedMotion.matches && !hovered.current && !focused.current && !gesture.current) {
         const width = track.current?.firstElementChild?.getBoundingClientRect().width ?? 0
         move(width * elapsed / (desktop.matches ? 70000 : 50000))
       }
@@ -61,7 +60,7 @@ export function PhotoStripMarquee({ children }: { children: ReactNode }) {
     }
     frame = requestAnimationFrame(animate)
     return () => cancelAnimationFrame(frame)
-  }, [paused])
+  }, [])
 
   function pointerDown(event: PointerEvent<HTMLDivElement>) {
     if (!event.isPrimary || event.button !== 0 || gesture.current) return
@@ -124,13 +123,6 @@ export function PhotoStripMarquee({ children }: { children: ReactNode }) {
             <div key={i} aria-hidden="true" inert className="flex shrink-0 items-start gap-3 pr-3 lg:gap-4 lg:pr-4">{children}</div>
           ))}
         </div>
-      </div>
-      <div className="mt-6 flex justify-center gap-3">
-        <button type="button" className="rounded border px-4 py-2" onClick={() => move(-300)} aria-label="Previous photos">←</button>
-        <button type="button" className="rounded border px-4 py-2 motion-reduce:hidden" aria-pressed={paused} onClick={() => setPaused(!paused)}>
-          {paused ? 'Resume photos' : 'Pause photos'}
-        </button>
-        <button type="button" className="rounded border px-4 py-2" onClick={() => move(300)} aria-label="Next photos">→</button>
       </div>
     </section>
   )
