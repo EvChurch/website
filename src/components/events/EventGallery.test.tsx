@@ -1,55 +1,36 @@
-// @vitest-environment jsdom
-import { act } from 'react'
-import { createRoot } from 'react-dom/client'
-import { renderToStaticMarkup } from 'react-dom/server'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
+import { PhotoStripBlockComponent } from '@/components/blocks/PhotoStripBlockComponent'
 import { EventGallery } from './EventGallery'
-
-vi.mock('@/components/media/MediaImage', () => ({
-  MediaImage: ({ media, width, height }: { media: { url: string; alt: string }; width: number; height: number }) => <img src={media.url} alt={media.alt} width={width} height={height} />,
-}))
+import type { PayloadMediaImage } from '@/lib/payload-media'
 
 const images = [
   { id: 'a', image: { url: '/landscape.jpg', alt: 'Campers playing outdoors', width: 1296, height: 864 } },
   { id: 'b', image: { url: '/portrait.jpg', alt: 'A camper catching a ball', width: 864, height: 1296 } },
 ]
 
-afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = '' })
-
 describe('EventGallery', () => {
   it('omits empty galleries and unresolved or deleted uploads', () => {
-    expect(renderToStaticMarkup(<EventGallery images={null} />)).toBe('')
-    expect(renderToStaticMarkup(<EventGallery images={[{ image: 5 }]} />)).toBe('')
+    expect(EventGallery({ images: null })).toBeNull()
+    expect(EventGallery({ images: [{ image: 5 }, { image: {} }] })).toBeNull()
   })
 
-  it('preserves photo order, accessible descriptions and each original aspect ratio', () => {
-    const html = renderToStaticMarkup(<EventGallery images={images} />)
-    expect(html.indexOf('/landscape.jpg')).toBeLessThan(html.indexOf('/portrait.jpg'))
-    expect(html).toContain('width="1296" height="864"')
-    expect(html).toContain('width="864" height="1296"')
-    expect(html).toContain('alt="A camper catching a ball"')
-    expect(html).toContain('tabindex="0"')
-    expect(html).toContain('aria-label="Next photos"')
+  it('uses the shared horizontal photo strip with the saved photo order and descriptions', () => {
+    const gallery = EventGallery({ images })
+    expect(gallery?.type).toBe(PhotoStripBlockComponent)
+    expect(gallery?.props.layout).toBe('horizontalScroll')
+    expect(gallery?.props.images.map(({ image }: { image: PayloadMediaImage }) => image.url)).toEqual(images.map(({ image }) => image.url))
+    expect(gallery?.props.images.map(({ image }: { image: PayloadMediaImage }) => image.alt)).toEqual(images.map(({ image }) => image.alt))
   })
 
-  it('moves the native scroll region in either direction and respects reduced motion', async () => {
-    const container = document.createElement('div')
-    document.body.append(container)
-    const root = createRoot(container)
-    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
-    const matchMedia = vi.fn().mockReturnValue({ matches: false })
-    vi.stubGlobal('matchMedia', matchMedia)
-    await act(async () => root.render(<EventGallery images={images} />))
-    const region = container.querySelector<HTMLElement>('[aria-label="Event photos"]')!
-    Object.defineProperty(region, 'clientWidth', { value: 500 })
-    region.scrollBy = vi.fn()
-    const next = container.querySelector<HTMLButtonElement>('[aria-label="Next photos"]')!
-    const previous = container.querySelector<HTMLButtonElement>('[aria-label="Previous photos"]')!
-    await act(async () => next.click())
-    expect(region.scrollBy).toHaveBeenLastCalledWith({ left: 400, behavior: 'smooth' })
-    matchMedia.mockReturnValue({ matches: true })
-    await act(async () => previous.click())
-    expect(region.scrollBy).toHaveBeenLastCalledWith({ left: -400, behavior: 'instant' })
-    await act(async () => root.unmount())
+  it('keeps the full portrait when only cropped derivatives exist', () => {
+    const portrait = { ...images[1].image, sizes: { thumbnail: { url: '/square.jpg', width: 400, height: 400 } } }
+    const gallery = EventGallery({ images: [{ image: portrait }] })
+    expect(gallery?.props.images[0].image.sizes?.medium).toEqual({ url: '/portrait.jpg', width: 864, height: 1296 })
+  })
+
+  it('preserves an existing medium derivative', () => {
+    const medium = { url: '/medium.jpg', width: 900, height: 600 }
+    const gallery = EventGallery({ images: [{ image: { ...images[0].image, sizes: { medium } } }] })
+    expect(gallery?.props.images[0].image.sizes?.medium).toEqual(medium)
   })
 })
