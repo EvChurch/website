@@ -25,4 +25,24 @@ describe('PhotoStripBlockComponent', () => {
     expect(markup).not.toContain(encodeURIComponent(original))
     expect(markup).not.toContain('youthleaders-junior1.jpg')
   })
+
+  it.each(['grid4', 'grid2', 'masonry', 'horizontalScroll'] as const)(
+    'keeps the %s small-image layout without marquee controls', layout => {
+      const markup = renderToStaticMarkup(<PhotoStripBlockComponent layout={layout} images={[
+        { image: '/one.jpg' }, { image: '/two.jpg' },
+      ]} />)
+      expect(markup).not.toContain('Photo gallery')
+      expect(markup).not.toContain('Next photos')
+    },
+  )
+
+  it('repeats an identical sequence including stagger patterns for odd image counts', () => {
+    const markup = renderToStaticMarkup(<PhotoStripBlockComponent images={
+      Array.from({ length: 5 }, (_, i) => ({ image: `/photo-${i}.jpg` }))
+    } />)
+    expect(markup).toContain('Next photos')
+    expect(markup).toContain('aria-hidden="true"')
+    expect(markup.match(/h-72 lg:h-96  w-auto/g)).toHaveLength(3)
+    expect(markup).not.toContain('@keyframes')
+  })
 })
