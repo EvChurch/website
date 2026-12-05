@@ -170,7 +170,7 @@ export function GiveSundayCart({ children, afterCart, embedded = false, renderPa
         <h1 className={embedded ? 'text-2xl font-bold' : 'text-h1 leading-display'}>Choose your gifts</h1>
         <p className="mt-5 leading-relaxed text-dark-grey">Thanks for participating in Give Sunday. We’ll take you through Plant, Train, Grow and Build, one at a time.</p>
         <p className="mt-4 leading-relaxed text-dark-grey">Choose an amount for each opportunity, or skip any. You’ll make one payment for your selected gifts.</p>
-        <p className="mt-4 leading-relaxed text-dark-grey">After completing your gift, you’ll have the opportunity to explore child sponsorship in Cambodia through Tearfund.</p>
+        <p className="mt-4 leading-relaxed text-dark-grey">After completing your gift, you’ll have the opportunity to explore child sponsorship in Cambodia and Sri Lanka through Tearfund.</p>
         <button type="button" disabled={locked} onClick={() => transitionTo('plant')} className="mt-7 inline-flex w-full items-center justify-center gap-2 rounded-md bg-rich-red px-6 py-3.5 font-semibold text-white disabled:opacity-40">Okay, let’s go<FiArrowRight aria-hidden="true" /></button>
         <div className="mt-6 text-center">
           <div className="flex items-center gap-3 text-sm text-mid-grey"><span className="h-px flex-1 bg-warm-grey" /><span>or</span><span className="h-px flex-1 bg-warm-grey" /></div>
@@ -217,7 +217,7 @@ export function GiveSundayCart({ children, afterCart, embedded = false, renderPa
           </div>)}
         </dl>
         <div className="mt-10 rounded-2xl border border-warm-grey bg-white p-7 sm:p-10">
-          <h2 className="text-2xl font-bold">Could you also sponsor a child in Cambodia?</h2>
+          <h2 className="text-2xl font-bold">Could you also sponsor a child in Cambodia or Sri Lanka?</h2>
           <p className="mt-4 leading-relaxed text-dark-grey">Help give children a brighter future through sponsorship with Tearfund. Sponsorship is arranged directly with Tearfund.</p>
           <a href={CAMBODIA_SPONSORSHIP_URL} className="mt-7 inline-flex items-center justify-center gap-2 rounded-md bg-rich-red px-7 py-4 font-semibold text-white">Explore child sponsorship ↗</a>
         </div>
