@@ -111,7 +111,7 @@ it('opens greatest need directly from the introduction and returns there with Ba
   let selected: unknown
   try {
     await act(async () => root.render(<GiveSundayCart embedded renderPayment={props => { selected = props.gifts; return <div data-payment /> }} />))
-    expect(container.textContent).toContain('After completing your gift, you’ll have the opportunity to explore child sponsorship in Cambodia through Tearfund.')
+    expect(container.textContent).toContain('After completing your gift, you’ll have the opportunity to explore child sponsorship in Cambodia and Sri Lanka through Tearfund.')
     expect(container.textContent).toContain('Give one general gift and let Ev use it wherever it is needed most.')
     const openGreatestNeed = () => [...container.querySelectorAll('button')].find(button => button.textContent === 'Give to greatest need')!.click()
     await act(async () => openGreatestNeed())
