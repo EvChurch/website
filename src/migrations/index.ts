@@ -1,3 +1,4 @@
+import * as migration_20261205_010000_event_gallery from './20261205_010000_event_gallery'
 import * as migration_20261127_060000_give_sunday_fund from './20261127_060000_give_sunday_fund';
 import * as migration_20261127_023545_guided_course_lessons from './20261127_023545_guided_course_lessons';
 import * as migration_20261126_180000_publish_faithful_course from './20261126_180000_publish_faithful_course';
@@ -412,4 +413,5 @@ export const migrations = [
   { up: migration_20261127_023545_guided_course_lessons.up, down: migration_20261127_023545_guided_course_lessons.down, name: '20261127_023545_guided_course_lessons' },
   { up: migration_20261127_010000_giving_campaign_allocations.up, down: migration_20261127_010000_giving_campaign_allocations.down, name: '20261127_010000_giving_campaign_allocations' },
   { up: migration_20261127_060000_give_sunday_fund.up, down: migration_20261127_060000_give_sunday_fund.down, name: '20261127_060000_give_sunday_fund' },
+  { up: migration_20261205_010000_event_gallery.up, down: migration_20261205_010000_event_gallery.down, name: '20261205_010000_event_gallery' },
 ];

@@ -1,6 +1,8 @@
 import type { CollectionConfig } from 'payload'
 
 import { isAdmin } from '@/access/roles'
+import { createCacheInvalidationHook } from '@/hooks/revalidateCacheTags'
+import { CACHE_TAGS } from '@/lib/cache-tags'
 
 export const Events: CollectionConfig = {
   slug: 'events',
@@ -13,6 +15,15 @@ export const Events: CollectionConfig = {
     create: isAdmin,
     update: isAdmin,
     delete: isAdmin,
+  },
+  hooks: {
+    // Local Rock workers invalidate through the website's cache endpoint.
+    afterChange: [(args) => {
+      if (args.req.payloadAPI !== 'local') createCacheInvalidationHook(CACHE_TAGS.events)(args)
+    }],
+    afterDelete: [(args) => {
+      if (args.req.payloadAPI !== 'local') createCacheInvalidationHook(CACHE_TAGS.events)(args)
+    }],
   },
   fields: [
     {
@@ -61,6 +72,22 @@ export const Events: CollectionConfig = {
       admin: {
         description: 'Event artwork should use a 16:9 aspect ratio.',
       },
+    },
+    {
+      name: 'galleryImages',
+      label: 'Photo gallery',
+      type: 'array',
+      admin: {
+        description: 'Optional website-owned photos. Reorder to change their display order. Preserved when Rock syncs the event.',
+      },
+      fields: [
+        {
+          name: 'image',
+          type: 'upload',
+          relationTo: 'media',
+          required: true,
+        },
+      ],
     },
     {
       name: 'featured',

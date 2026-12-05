@@ -15,6 +15,7 @@ export interface PublicEvent {
   summary: unknown
   websiteSummary?: unknown
   image: unknown
+  galleryImages?: Array<{ id?: string | null; image: number | string | PayloadMediaImage }> | null
   startDate: string | null
   endDate: string | null
   scheduledOccurrences?: Array<{ startDate: string; endDate: string | null }> | null

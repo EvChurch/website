@@ -198,6 +198,16 @@ describe('event sync during an occurrence', () => {
     expect(mocks.delete).not.toHaveBeenCalled()
   })
 
+  it('preserves website-owned galleries and summaries when Rock refreshes an event', async () => {
+    mocks.find.mockResolvedValue({ docs: [{ ...current, galleryImages: [{ image: 42 }], websiteSummary: { root: {} } }] })
+    source('2026-10-25T12:30:00')
+    vi.setSystemTime(new Date('2026-10-18T01:30:00Z'))
+    expect(await syncEvents()).toMatchObject({ errors: [], updated: 1 })
+    const data = mocks.update.mock.lastCall?.[0].data
+    expect(data).not.toHaveProperty('galleryImages')
+    expect(data).not.toHaveProperty('websiteSummary')
+  })
+
   it('honours removal from the public calendar even while an event is running', async () => {
     source(null, false)
     expect(await syncEvents()).toMatchObject({ errors: [], deleted: 1 })
