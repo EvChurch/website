@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { CAMPAIGN_FUND_GOALS } from '@/lib/giving/campaign-progress'
-import { LIVE_CAMPUSES, LIVE_FUNDS, LIVE_GOAL, liveContribution, liveGoal, liveTotal, parseLiveProgress, type LiveCampus, type LiveProgress } from '@/lib/giving/live-progress'
+import { LIVE_CAMPUSES, LIVE_FUNDS, LIVE_GOAL, liveContribution, liveOverage, liveTotal, parseLiveProgress, type LiveCampus, type LiveProgress } from '@/lib/giving/live-progress'
 
 const circumference = 2 * Math.PI * 106
 const money = (value: number) => new Intl.NumberFormat('en-NZ', { style: 'currency', currency: 'NZD', maximumFractionDigits: 2 }).format(value / 100).replace(/\.00$/, '')
@@ -49,9 +49,17 @@ export function GivingLiveTracker() {
 
   const current = data?.campus === campus ? data : null
   const total = current ? liveTotal(current.receipts) : null
-  const goal = current ? liveGoal(current.receipts) : LIVE_GOAL
+  const overage = current ? liveOverage(current.receipts) : 0
+  const displayed = current?.receipts ?? null
+  const goal = LIVE_GOAL
+  const circleScale = Math.max(goal, total ?? 0)
   const percent = total === null ? null : Math.round(total / goal * 100)
   let offset = 0
+  const segments = LIVE_FUNDS.map(fund => {
+    const length = (displayed ? liveContribution(displayed, fund.key) : 0) / circleScale * circumference
+    const start = offset; offset += length
+    return { ...fund, length, start }
+  })
   return <main className="mx-auto max-w-[460px] px-6 pt-[max(22px,env(safe-area-inset-top))] pb-[max(24px,env(safe-area-inset-bottom))]">
     <header className="mb-6 flex items-center justify-between gap-4">
       <h1 className="text-[26px] font-bold tracking-tight">One-off giving</h1>
@@ -70,31 +78,34 @@ export function GivingLiveTracker() {
       aria-label={total === null ? 'Giving progress loading' : `${money(total)} given, ${percent}% of ${money(goal)} target`}>
       <svg viewBox="0 0 240 240" aria-hidden="true" className="size-full -rotate-90 fill-none stroke-[16]">
         <circle cx="120" cy="120" r="106" stroke="#2d2025" />
-        {LIVE_FUNDS.map(({ key, color }) => {
-          const length = current ? liveContribution(current.receipts, key) / goal * circumference : 0
-          const start = offset; offset += length
-          return <circle key={key} cx="120" cy="120" r="106" stroke={color} strokeDasharray={`${length} ${circumference - length}`} strokeDashoffset={-start}
+        {segments.map(({ key, color, length, start }) => {
+          return <circle key={key} data-campaign-segment={key} cx="120" cy="120" r="106" stroke={color} strokeDasharray={`${length} ${circumference - length}`} strokeDashoffset={-start}
             className="motion-safe:transition-[stroke-dasharray,stroke-dashoffset] motion-safe:duration-500" />
         })}
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
         <span className="text-[62px] leading-tight font-bold tracking-[-.06em] tabular-nums">{percent === null ? '—' : `${percent}%`}</span>
-        <span className="mt-1 text-[13px] text-white/65">of our target</span>
+        <span className="mt-1 text-[13px] text-white/65">of ${goal / 100_000}K</span>
       </div>
     </div>
     <h2 className="text-center text-[15px] font-medium text-white/65">Given so far</h2>
     <p className="text-center text-[44px] font-bold tracking-[-.045em] tabular-nums">{total === null ? '—' : money(total)}</p>
-    <p className="mt-1 mb-6 text-center text-sm text-white/65">Towards our {money(LIVE_GOAL)}{goal > LIVE_GOAL && <> + {money(goal - LIVE_GOAL)} = {money(goal)}</>} target</p>
-    {goal > LIVE_GOAL && <p className="-mt-4 mb-6 text-center text-xs text-white/65">Includes Greatest Need and giving above fund targets.</p>}
-    <dl aria-label="Giving by fund">
+    {overage > 0 && <p className="text-center text-sm tabular-nums text-white/65">+{money(overage)} above category targets</p>}
+    <dl className="mt-6" aria-label="Giving by fund">
       {LIVE_FUNDS.map(({ key, label, color }) => {
-        const amount = current?.receipts[key] ?? null
+        const amount = displayed?.[key] ?? null
         const goal = key === 'greatest-need' ? null : CAMPAIGN_FUND_GOALS[key]
-        return <div key={key} className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1.5 border-t border-white/15 py-[13px]">
+        const excess = amount !== null && goal !== null ? Math.max(0, amount - goal) : 0
+        return <div key={key} className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-0.5 border-t border-white/15 py-[13px]">
           <dt className="flex items-center gap-2.5 text-[15px]"><span aria-hidden="true" className="size-2 rounded-full" style={{ background: color }} />{label}</dt>
-          <dd className="text-lg font-semibold tabular-nums">{amount === null ? '—' : money(amount)}</dd>
+          <dd className="text-right text-lg font-semibold tabular-nums">
+            {amount === null ? '—' : money(amount - excess)}
+          </dd>
           {goal !== null && <div className="col-span-2 pl-[18px] text-[11px] text-white/65">
-            {amount === null ? '—' : `${Math.round(amount / goal * 100)}%`} of {money(goal)}
+            <div className="flex items-baseline justify-between gap-3 tabular-nums">
+              <span>{amount === null ? '—' : `${Math.round(amount / goal * 100)}%`} of {money(goal)}</span>
+              {excess > 0 && <span className="text-sm leading-none" aria-label={`${money(excess)} above target`}>+{money(excess)}</span>}
+            </div>
             <div className="mt-1 h-[3px] overflow-hidden rounded bg-[#2d2025]"><span className="block h-full motion-safe:transition-[width]" style={{ background: color, width: `${Math.min(100, (amount ?? 0) / goal * 100)}%` }} /></div>
           </div>}
         </div>
