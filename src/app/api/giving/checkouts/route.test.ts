@@ -13,6 +13,31 @@ function request(value:unknown=body,headers:Record<string,string>={}){return new
 function dependencies():GivingCheckoutRouteDependencies{ return {authority:vi.fn(async()=>({contextKey:'production',environment:'production' as const,synthetic:false})),transactionFeeMinor:vi.fn(async()=>50),rateLimitStore:{increment:vi.fn(async()=>1)},verifyTurnstile:vi.fn(async()=>undefined),startCheckout:vi.fn(async()=>({outcome:'redirect' as const,gatewayRedirectUri:'https://secure.blinkpay.co.nz/gateway',statusToken:'S'.repeat(43),returnToken:'R'.repeat(43),correlationKey:'correlation',reused:false}))} }
 
 describe('POST giving checkout',()=>{
+  it.each([999950, 999951, 1000000])('checks BlinkPay total including the fee at gift amount %i', async (amountMinor) => {
+    const deps = dependencies()
+    const result = await handleGivingCheckoutPost(request({...body, amountMinor}), deps)
+    expect(result.status).toBe(amountMinor === 999950 ? 201 : 422)
+    if (amountMinor > 999950) {
+      expect(await result.json()).toMatchObject({code:'blinkpay-amount-limit'})
+      expect(deps.verifyTurnstile).not.toHaveBeenCalled()
+      expect(deps.rateLimitStore.increment).not.toHaveBeenCalled()
+      expect(deps.startCheckout).not.toHaveBeenCalled()
+    }
+  })
+
+  it('uses the current configured cap rather than a client value or the default', async () => {
+    const deps = {...dependencies(), maximumPaymentMinor:async()=>2000000}
+    expect((await handleGivingCheckoutPost(request({...body,amountMinor:1000000}),deps)).status).toBe(201)
+    deps.maximumPaymentMinor=async()=>100000
+    expect((await handleGivingCheckoutPost(request({...body,amountMinor:100000}),deps)).status).toBe(422)
+  })
+  it('does not apply the BlinkPay limit to card checkout', async () => {
+    const deps = {...dependencies(), paymentProvider:'stripe' as const}
+    const result = await handleGivingCheckoutPost(request({...body, amountMinor:1000000}), deps)
+    expect(result.status).toBe(201)
+    expect(deps.startCheckout).toHaveBeenCalled()
+  })
+
   it.each(['sandbox', 'production'] as const)('uses normal %s checkout checks without consulting the button access gate', async environment => {
     const value={...body,amountMinor:58000,campaignGifts:[{opportunityId:'plant',amountMinor:8000},{opportunityId:'build',amountMinor:50000}]}
     const deps=dependencies()

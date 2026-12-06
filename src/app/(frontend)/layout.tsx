@@ -1,3 +1,5 @@
+import { getGivingBlinkPayMaximumPaymentMinor } from '@/lib/giving/blinkpay/payment-limit-config'
+import { BLINKPAY_MAX_PAYMENT_MINOR } from '@/lib/giving/blinkpay/limits'
 import type { ReactNode } from 'react'
 import { getCachedPublicSupportProfiles } from '@/lib/giving/support-profiles'
 import type { Metadata, Viewport } from 'next'
@@ -103,11 +105,12 @@ export default async function FrontendLayout({ children }: { children: ReactNode
       return DEFAULT_GIVING_TRANSACTION_FEE_MINOR
     }
   }
-  const [launcher, feedback, givingFunds, givingTransactionFeeMinor] = await Promise.all([
+  const [launcher, feedback, givingFunds, givingTransactionFeeMinor, givingBlinkPayMaximumPaymentMinor] = await Promise.all([
     loadLauncherData(),
     loadSiteFeedbackSettings(),
     loadGivingFunds(),
     loadGivingTransactionFee(),
+    getGivingBlinkPayMaximumPaymentMinor().catch(() => BLINKPAY_MAX_PAYMENT_MINOR),
   ])
   const givingRuntime = resolveGivingPaymentRuntimeConfiguration(await getCachedGivingCardFees().catch(() => null))
 
@@ -125,6 +128,7 @@ export default async function FrontendLayout({ children }: { children: ReactNode
           footer={<Footer />}
           givingFunds={givingFunds}
           givingTransactionFeeMinor={givingTransactionFeeMinor}
+          givingBlinkPayMaximumPaymentMinor={givingBlinkPayMaximumPaymentMinor}
           givingRuntime={givingRuntime}
           campaignGivingEnabled={campaignGivingEnabled()}
         >

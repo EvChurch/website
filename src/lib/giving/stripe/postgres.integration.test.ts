@@ -1,3 +1,6 @@
+import { handleGivingBankTransferPost } from '@/app/api/giving/bank-transfer/route'
+import { prepareGivingBankTransfer } from '../service'
+import { givingManualAllocationFinanceCsv } from '../finance-export'
 import { readGivingCheckoutStatus, handleGivingStatusGet } from '@/app/api/giving/checkouts/[token]/status/route'
 import { readCampaignReceipts } from '../campaign-receipts'
 import { capabilityDigest } from '../service'
@@ -211,6 +214,33 @@ describe.skipIf(!url)('Stripe giving against disposable PostgreSQL',()=>{
     api.charges.retrieve.mockResolvedValue({id:'ch_test',customer:'cus_test',currency:'nzd',amount:58304,amount_refunded:0,livemode:environment==='production',paid:true,status:'succeeded',payment_intent:'pi_test',created:Math.floor(Date.now()/1000),balance_transaction:{currency:'nzd',fee:304,net:58000},disputed:false})
     return {row,value,provenance}
   }
+
+  it('retains manual campaign allocations for bank matching without reporting acknowledgement as received', async () => {
+    const fund=(await pool.query("INSERT INTO giving_funds(name,code,accounting_key) VALUES('Give Sunday','GIVESUNDAY26','GIVESUNDAY26:ALLOCATIONS') RETURNING id")).rows[0].id
+    const value={...submission(),fundId:fund,amountMinor:1000000,transactionFeeMinor:0,campaignGifts:[{opportunityId:'plant' as const,amountMinor:600000},{opportunityId:'build' as const,amountMinor:400000}]}
+    const response=await handleGivingBankTransferPost(new NextRequest('https://www.ev.church/api/giving/bank-transfer',{method:'POST',headers:{origin:'https://www.ev.church','sec-fetch-site':'same-origin','content-type':'application/json','x-ev-giving-request':'bank-transfer-v1','x-ev-giving-version':givingSubmissionVersion('test-secret-'.repeat(4))!},body:JSON.stringify(value)}),{
+      verifyTurnstile:async()=>{},rateLimitStore:{increment:async()=>1},
+      prepare:async submission=>prepareGivingBankTransfer({contextKey:'production',environment:'production',synthetic:false,submission},{repository:createPostgresGivingCheckoutRepository(pool),digestSecret:'test-secret-'.repeat(4),resolveIdentity}),
+    })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({reference:'EV123',particulars:'GIVESUNDAY26'})
+    const checkout=(await pool.query('SELECT * FROM giving_checkouts')).rows[0]
+    expect(checkout).toMatchObject({payment_provider:'manual',status:'draft',transaction_fee_minor:'0'})
+    expect((await pool.query('SELECT sum(amount_minor)::text total,count(*)::int lines FROM giving_checkout_allocations')).rows).toEqual([{total:'1000000',lines:2}])
+    expect(await createPostgresGivingCheckoutRepository(pool).acknowledgeBankSetupByCheckoutId(checkout.id,new Date())).toBe(true)
+    expect((await pool.query('SELECT count(*)::int count FROM giving_gifts')).rows[0].count).toBe(0)
+    expect((await pool.query('SELECT count(*)::int count FROM giving_provider_operations')).rows[0].count).toBe(0)
+    expect(await readCampaignReceipts(pool)).toEqual({plant:0,train:0,grow:0,build:0,'greatest-need':0})
+    const year=new Date().getUTCFullYear()
+    const csv=await givingManualAllocationFinanceCsv(pool,year+'-01-01',year+'-12-31')
+    expect(csv).toContain('EV123')
+    expect(csv.match(/"unverified"/g)).toHaveLength(2)
+    expect(csv).toContain('"600000"')
+    expect(csv).toContain('"400000"')
+    expect((await givingAllocationFinanceCsv(pool,year+'-01-01',year+'-12-31')).trim().split('\r\n')).toHaveLength(1)
+    expect(api.checkout.sessions.create).not.toHaveBeenCalled()
+  })
+
   it('runs a multi-fund gift through the existing HTTP checkout boundary with sandbox provider observations',async()=>{
     const {row}=await campaignCheckout()
     await reconcileStripeCheckout(pool,row.id)

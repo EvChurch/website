@@ -1,5 +1,7 @@
 'use client'
 
+import { exceedsBlinkPayPaymentLimit, blinkPayPaymentLimitMessage, BLINKPAY_MAX_PAYMENT_MINOR } from '@/lib/giving/blinkpay/limits'
+
 import dynamic from 'next/dynamic'
 import { CAMPAIGN_CHECKOUT_FUND_CODE, campaignGiftTotal, type CampaignCheckoutGift } from '@/lib/giving/campaign-checkout'
 import { nzGivingDate } from '@/lib/giving/stripe/dates'
@@ -153,7 +155,7 @@ function submissionKey() {
 
 export interface GivingCampaignPayment { gifts: CampaignCheckoutGift[]; onBack(): void; onVerified(): void }
 
-export function GivingFlow({ funds, campaign, identity = { signedIn: false }, resumeRequested = false, transactionFeeMinor = DEFAULT_GIVING_TRANSACTION_FEE_MINOR, turnstileSiteKey, gatewayOrigins, cardFees }: { funds: PublicGivingFund[]; campaign?: GivingCampaignPayment; identity?: GivingFlowIdentity; resumeRequested?: boolean; transactionFeeMinor?: number; turnstileSiteKey: string; gatewayOrigins: readonly string[]; cardFees?: CardFeeSettings }) {
+export function GivingFlow({ funds, campaign, identity = { signedIn: false }, resumeRequested = false, transactionFeeMinor = DEFAULT_GIVING_TRANSACTION_FEE_MINOR, turnstileSiteKey, gatewayOrigins, cardFees, blinkPayMaximumPaymentMinor = BLINKPAY_MAX_PAYMENT_MINOR }: { funds: PublicGivingFund[]; campaign?: GivingCampaignPayment; identity?: GivingFlowIdentity; resumeRequested?: boolean; transactionFeeMinor?: number; blinkPayMaximumPaymentMinor?: number; turnstileSiteKey: string; gatewayOrigins: readonly string[]; cardFees?: CardFeeSettings }) {
   const giving = useGivingExperience()
   const directedFundId = giving.directedFundId ?? null
   const initialGift = giving.initialGift ?? null
@@ -195,6 +197,7 @@ export function GivingFlow({ funds, campaign, identity = { signedIn: false }, re
   const [bankAcknowledging, setBankAcknowledging] = useState(false)
   const [bankAcknowledged, setBankAcknowledged] = useState(false)
   const [paymentMode, setPaymentMode] = useState<'blinkpay' | 'stripe' | 'bank-transfer' | null>(null)
+  const blinkPayAmountExceeded = exceedsBlinkPayPaymentLimit(state.answers.amountMinor ?? 0, transactionFeeMinor, blinkPayMaximumPaymentMinor)
   const [identityReady, setIdentityReady] = useState(!identity.signedIn || (['firstName','lastName','email'] as const).every((field) => Boolean(known[field])))
   const [savingProgress, setSavingProgress] = useState(false)
   let cardFee: number | null = null
@@ -536,6 +539,7 @@ export function GivingFlow({ funds, campaign, identity = { signedIn: false }, re
 
   const next = () => { scrollIntent.current = 'forward'; setError(undefined); saveCompletedStep([{ type: 'next' }]) }
   const submit = async () => {
+    if (paymentMode === 'blinkpay' && blinkPayAmountExceeded) { setError(blinkPayPaymentLimitMessage(blinkPayMaximumPaymentMinor)); return }
     if (!submissionVersion || submissionExpired || !turnstileToken || state.step !== 'review' || verifiedFingerprint.current !== answerFingerprint || !state.answers.amountMinor || !state.answers.fund || !state.answers.frequency) return
     const operation = currentOperation()
     const submitAbort = new AbortController()
@@ -556,10 +560,18 @@ export function GivingFlow({ funds, campaign, identity = { signedIn: false }, re
         sessionStorage.setItem('ev-give-sunday-payment','submitted')
       }
       const response = await fetch(paymentMode === 'stripe' ? '/api/giving/card' : '/api/giving/checkouts', { method:'POST',headers:{'content-type':'application/json','x-ev-giving-request':'checkout-v1','x-ev-giving-version':submissionVersion},body:JSON.stringify({...(campaign ? {campaignGifts:campaign.gifts} : {}),submissionKey:flowSubmissionKey.current,amountMinor:state.answers.amountMinor,transactionFeeMinor:applicableTransactionFeeMinor,fundId:state.answers.fund.id,frequency:state.answers.frequency,firstPaymentDate:state.answers.frequency==='one-off'?null:state.answers.startDate,firstName:state.answers.firstName,lastName:state.answers.lastName,email:state.answers.email,turnstileToken}),signal:submitAbort.signal })
-      const value = await response.json() as { outcome?: unknown; retryAllowed?: unknown; gatewayRedirectUri?: unknown; restartRequired?: unknown; clientSecret?: unknown; publishableKey?: unknown }
+      const value = await response.json() as { outcome?: unknown; retryAllowed?: unknown; gatewayRedirectUri?: unknown; restartRequired?: unknown; clientSecret?: unknown; publishableKey?: unknown; code?: unknown; error?: unknown }
       rotateSubmissionKey = response.status >= 500 && value.retryAllowed === true
       if (!operationIsCurrent(operation)) return
       if (submitAbort.signal.aborted) throw new DOMException('Checkout timed out', 'TimeoutError')
+      if (response.status === 422 && value.code === 'blinkpay-amount-limit') {
+        leavingFlow.current = false
+        if (campaignActive) sessionStorage.setItem('ev-give-sunday-payment','pending')
+        setCheckout({ type: 'configuring' })
+        setError(typeof value.error === 'string' ? value.error : blinkPayPaymentLimitMessage(blinkPayMaximumPaymentMinor))
+        setPaymentMode('bank-transfer')
+        return
+      }
       if (response.status === 403) {
         leavingFlow.current = false
         if (campaignActive) sessionStorage.setItem('ev-give-sunday-payment','pending')
@@ -608,6 +620,7 @@ export function GivingFlow({ funds, campaign, identity = { signedIn: false }, re
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-ev-giving-request': GIVING_REQUEST_MARKERS.bankTransfer, 'x-ev-giving-version': submissionVersion },
         body: JSON.stringify({
+          ...(campaign ? {campaignGifts:campaign.gifts} : {}),
           submissionKey: flowSubmissionKey.current,
           amountMinor: state.answers.amountMinor,
           transactionFeeMinor: 0,
@@ -653,7 +666,7 @@ export function GivingFlow({ funds, campaign, identity = { signedIn: false }, re
       clearTimeout(submitTimer)
       operation.signal.removeEventListener('abort', abortSubmit)
     }
-  }, [answerFingerprint, currentOperation, operationIsCurrent, state.answers, submissionVersion, submissionExpired, turnstileToken])
+  }, [campaign, answerFingerprint, currentOperation, operationIsCurrent, state.answers, submissionVersion, submissionExpired, turnstileToken])
   useEffect(() => {
     if (paymentMode !== 'bank-transfer' || state.step !== 'review' || checkout.type !== 'configuring' || bankTransfer || bankPreparationRetryRequired || !turnstileToken) return
     void prepareBankTransfer()
@@ -721,7 +734,7 @@ export function GivingFlow({ funds, campaign, identity = { signedIn: false }, re
     void returnToGift()
   }
   const choosePaymentMethod = (mode: 'blinkpay' | 'stripe' | 'bank-transfer') => {
-    if (campaignActive && mode === 'bank-transfer') return
+    if (mode === 'blinkpay' && blinkPayAmountExceeded) return
     setError(undefined)
     setPaymentMode(mode)
     scrollIntent.current = 'forward'
@@ -768,10 +781,12 @@ export function GivingFlow({ funds, campaign, identity = { signedIn: false }, re
     }
     case 'payment-method':
       content = <div role="group" aria-label="Payment method" className="space-y-3">
+        {blinkPayAmountExceeded && <button type="button" onClick={() => choosePaymentMethod('bank-transfer')} className="min-h-14 w-full rounded-full bg-rich-red px-6 text-left font-semibold text-white">Try manual bank transfer</button>}
         <div>
-          <button type="button" aria-describedby="giving-bank-payment-details" disabled={!giving.blinkPayEnabled} onClick={() => choosePaymentMethod('blinkpay')} className="min-h-14 w-full rounded-full border border-warm-grey bg-white px-6 text-left font-semibold text-brand-black transition hover:border-rich-red/50 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rich-red disabled:opacity-40">Pay by bank</button>
+          <button type="button" aria-describedby="giving-bank-payment-details" disabled={!giving.blinkPayEnabled || blinkPayAmountExceeded} onClick={() => choosePaymentMethod('blinkpay')} className="min-h-14 w-full rounded-full border border-warm-grey bg-white px-6 text-left font-semibold text-brand-black transition hover:border-rich-red/50 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rich-red disabled:opacity-40">Pay by bank</button>
           <p id="giving-bank-payment-details" className="mt-2 px-6 text-xs leading-relaxed text-dark-grey">
             <span className="block">ANZ · ASB · BNZ · Kiwibank · Westpac</span>
+            {blinkPayAmountExceeded && <span className="block font-semibold">{blinkPayPaymentLimitMessage(blinkPayMaximumPaymentMinor)}</span>}
             <span className="block">{giving.blinkPayEnabled ? `$${(transactionFeeMinor / 100).toFixed(2)} payment fee · $${(((state.answers.amountMinor ?? 0) + transactionFeeMinor) / 100).toFixed(2)} total` : 'Temporarily unavailable'}</span>
           </p>
         </div>
@@ -784,8 +799,10 @@ export function GivingFlow({ funds, campaign, identity = { signedIn: false }, re
     case 'review': {
       if (paymentMode === null) {
         content = <p role="status" className="text-sm text-dark-grey">Preparing your payment options…</p>
+      } else if (paymentMode === 'blinkpay' && blinkPayAmountExceeded) {
+        content = <><p role="status">{blinkPayPaymentLimitMessage(blinkPayMaximumPaymentMinor)}</p><button type="button" onClick={() => choosePaymentMethod('bank-transfer')} className="mt-4 min-h-11 font-semibold text-rich-red">Try manual bank transfer</button></>
       } else if (paymentMode === 'blinkpay') {
-        content = <><div className="rounded-[2rem] bg-white p-6 shadow-sm ring-1 ring-warm-grey/60"><p className="text-lg leading-relaxed text-dark-grey">You’ll now be taken to BlinkPay to complete your payment setup with your bank. BlinkPay is a trusted third party that uses open banking technology.</p><div className="mt-6"><TurnstileWidget siteKey={turnstileSiteKey} action="giving-checkout" resetKey={turnstileReset} onToken={handleTurnstileToken} onError={setError} /><p className="mt-4 rounded-2xl bg-warm-grey/35 px-5 py-4 font-semibold text-brand-black">{givingHandoffSummary(state.answers, applicableTransactionFeeMinor)}</p><button type="button" disabled={!turnstileToken || !submissionVersion || submissionExpired} onClick={() => void submit()} className="mt-4 min-h-14 w-full rounded-full bg-rich-red px-5 font-semibold text-white transition hover:bg-deep-red focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rich-red focus-visible:ring-offset-2 disabled:opacity-50">Continue to BlinkPay</button><p className="mt-3 text-center text-sm leading-relaxed text-dark-grey">No credit or debit card needed. BlinkPay works with accounts from five major NZ banks: ANZ, ASB, BNZ, Kiwibank and Westpac.</p></div></div></>
+        content = <><div className="rounded-[2rem] bg-white p-6 shadow-sm ring-1 ring-warm-grey/60"><p className="text-lg leading-relaxed text-dark-grey">You’ll now be taken to BlinkPay to complete your payment setup with your bank. BlinkPay is a trusted third party that uses open banking technology.</p><div className="mt-6"><TurnstileWidget siteKey={turnstileSiteKey} action="giving-checkout" resetKey={turnstileReset} onToken={handleTurnstileToken} onError={setError} /><p className="mt-4 rounded-2xl bg-warm-grey/35 px-5 py-4 font-semibold text-brand-black">{givingHandoffSummary(state.answers, applicableTransactionFeeMinor)}</p><button type="button" disabled={!turnstileToken || !submissionVersion || submissionExpired || blinkPayAmountExceeded} onClick={() => void submit()} className="mt-4 min-h-14 w-full rounded-full bg-rich-red px-5 font-semibold text-white transition hover:bg-deep-red focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rich-red focus-visible:ring-offset-2 disabled:opacity-50">Continue to BlinkPay</button><p className="mt-3 text-center text-sm leading-relaxed text-dark-grey">No credit or debit card needed. BlinkPay works with accounts from five major NZ banks: ANZ, ASB, BNZ, Kiwibank and Westpac.</p></div></div></>
       } else if (paymentMode === 'stripe') {
         content = <div className="rounded-[2rem] bg-white p-6 shadow-sm"><p className="mb-5 font-semibold">{givingHandoffSummary(state.answers, applicableTransactionFeeMinor).replaceAll('BlinkPay', 'Stripe')}</p>{state.answers.frequency!=='one-off' && state.answers.startDate===nzGivingDate() && <p className="mb-5 text-sm text-dark-grey">Your first gift will be paid now. Future gifts follow your chosen schedule.</p>}<TurnstileWidget siteKey={turnstileSiteKey} action="giving-checkout" resetKey={turnstileReset} onToken={handleTurnstileToken} onError={setError} /><button type="button" disabled={!turnstileToken || !submissionVersion || submissionExpired || cardFee===null} onClick={() => void submit()} className="mt-4 min-h-14 w-full rounded-full bg-rich-red px-5 font-semibold text-white disabled:opacity-50">Continue to secure card details</button><p className="mt-3 text-sm text-dark-grey">Card details are securely handled by Stripe.</p></div>
       } else {
@@ -813,5 +830,5 @@ export function GivingFlow({ funds, campaign, identity = { signedIn: false }, re
   )
   const showProgress = heading !== 'Giving complete'
   const hideHeading = heading === 'Giving complete'
-  return <section aria-labelledby="giving-step-heading" aria-busy={savingProgress} inert={savingProgress} className="relative mx-auto flex h-full min-h-0 w-full flex-col py-2 [overflow-anchor:none]" data-giving-private ref={flowRef}><div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" data-giving-scroll><div className={`mx-auto flex w-full max-w-lg flex-col px-4 sm:px-6 ${showProgress ? 'pb-24' : 'pb-4'}`}>{checkout.type === 'configuring' && directedFundId !== null && state.answers.fund && <GivingFundBubble name={state.answers.fund.name} />}{checkout.type === 'configuring' && <GivingAnswerTrail answers={state.answers} transactionFeeMinor={state.step==='review'?applicableTransactionFeeMinor:0} currentStep={state.step} visitedSteps={answerTrailSteps} campaign={campaignActive} placement="before" directedFundId={directedFundId} onEdit={editAnswer} />}<div key={transitionKey} data-giving-step data-question-panel={highlightedQuestion ? 'highlighted' : undefined} className={`animate-fade-in-up motion-reduce:animate-none ${highlightedQuestion ? 'rounded-[2rem] bg-warm-grey/35 p-5 shadow-sm ring-1 ring-warm-grey/50' : ''}`}><h3 ref={headingRef} tabIndex={-1} id="giving-step-heading" className={hideHeading ? 'sr-only outline-none' : 'mb-6 text-2xl font-semibold text-brand-black outline-none'}>{heading}</h3><div>{content}{error && (checkout.type !== 'configuring' || state.step !== 'amount') && <p role="alert" className="mt-4 text-sm text-rich-red">{error}</p>}{submissionExpired && <button type="button" onClick={() => window.location.reload()} className="mt-4 min-h-11 rounded-full bg-rich-red px-5 font-semibold text-white">Reload giving form</button>}</div></div>{!campaign && checkout.type === 'configuring' && state.step === 'payment-method' && <p className="mt-3 text-center text-sm text-mid-grey">Other methods not working? <button type="button" onClick={() => choosePaymentMethod('bank-transfer')} className="min-h-11 underline underline-offset-4">Try manual bank transfer</button></p>}{previewStep && !previewHasEditableAnswer && <GivingStepPreview step={previewStep} label={titles[previewStep]} />}{checkout.type === 'configuring' && <GivingAnswerTrail answers={state.answers} transactionFeeMinor={state.step==='review'?applicableTransactionFeeMinor:0} currentStep={state.step} visitedSteps={answerTrailSteps} campaign={campaignActive} placement="after" directedFundId={directedFundId} onEdit={editAnswer} />}</div></div>{showProgress && <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 w-full bg-gradient-to-b from-warm-white/0 from-0% via-warm-white via-30% to-warm-white to-100% px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-12 sm:px-6 sm:pb-4" data-giving-progress><div className="mx-auto max-w-lg"><div role="progressbar" aria-label="Giving progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress} className="h-5 overflow-hidden rounded-full bg-warm-grey/55"><div className="h-full rounded-full bg-rich-red transition-[width] duration-500 ease-out motion-reduce:transition-none" style={{ width: `${progress}%` }} /></div></div></div>}</section>
+  return <section aria-labelledby="giving-step-heading" aria-busy={savingProgress} inert={savingProgress} className="relative mx-auto flex h-full min-h-0 w-full flex-col py-2 [overflow-anchor:none]" data-giving-private ref={flowRef}><div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" data-giving-scroll><div className={`mx-auto flex w-full max-w-lg flex-col px-4 sm:px-6 ${showProgress ? 'pb-24' : 'pb-4'}`}>{checkout.type === 'configuring' && directedFundId !== null && state.answers.fund && <GivingFundBubble name={state.answers.fund.name} />}{checkout.type === 'configuring' && <GivingAnswerTrail answers={state.answers} transactionFeeMinor={state.step==='review'?applicableTransactionFeeMinor:0} currentStep={state.step} visitedSteps={answerTrailSteps} campaign={campaignActive} placement="before" directedFundId={directedFundId} onEdit={editAnswer} />}<div key={transitionKey} data-giving-step data-question-panel={highlightedQuestion ? 'highlighted' : undefined} className={`animate-fade-in-up motion-reduce:animate-none ${highlightedQuestion ? 'rounded-[2rem] bg-warm-grey/35 p-5 shadow-sm ring-1 ring-warm-grey/50' : ''}`}><h3 ref={headingRef} tabIndex={-1} id="giving-step-heading" className={hideHeading ? 'sr-only outline-none' : 'mb-6 text-2xl font-semibold text-brand-black outline-none'}>{heading}</h3><div>{content}{error && (checkout.type !== 'configuring' || state.step !== 'amount') && <p role="alert" className="mt-4 text-sm text-rich-red">{error}</p>}{submissionExpired && <button type="button" onClick={() => window.location.reload()} className="mt-4 min-h-11 rounded-full bg-rich-red px-5 font-semibold text-white">Reload giving form</button>}</div></div>{!blinkPayAmountExceeded && checkout.type === 'configuring' && state.step === 'payment-method' && <p className="mt-3 text-center text-sm text-mid-grey">Other methods not working? <button type="button" onClick={() => choosePaymentMethod('bank-transfer')} className="min-h-11 underline underline-offset-4">Try manual bank transfer</button></p>}{previewStep && !previewHasEditableAnswer && <GivingStepPreview step={previewStep} label={titles[previewStep]} />}{checkout.type === 'configuring' && <GivingAnswerTrail answers={state.answers} transactionFeeMinor={state.step==='review'?applicableTransactionFeeMinor:0} currentStep={state.step} visitedSteps={answerTrailSteps} campaign={campaignActive} placement="after" directedFundId={directedFundId} onEdit={editAnswer} />}</div></div>{showProgress && <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 w-full bg-gradient-to-b from-warm-white/0 from-0% via-warm-white via-30% to-warm-white to-100% px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-12 sm:px-6 sm:pb-4" data-giving-progress><div className="mx-auto max-w-lg"><div role="progressbar" aria-label="Giving progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress} className="h-5 overflow-hidden rounded-full bg-warm-grey/55"><div className="h-full rounded-full bg-rich-red transition-[width] duration-500 ease-out motion-reduce:transition-none" style={{ width: `${progress}%` }} /></div></div></div>}</section>
 }

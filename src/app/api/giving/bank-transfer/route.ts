@@ -1,3 +1,4 @@
+import { campaignGivingEnabled } from '@/lib/giving/campaign-enabled'
 import { NextRequest, NextResponse } from 'next/server'
 
 import { currentGivingMemberSubject, givingIdentityForMemberSubmission, resolveCurrentGivingMemberIdentity } from '@/auth/giving-member-identity'
@@ -82,6 +83,7 @@ export async function handleGivingBankTransferPost(request: NextRequest, depende
     if (!isGivingJson(request)) return response({ error: 'Giving unavailable' }, 415)
     requireCurrentGivingSubmission(request.headers)
     const submission = validateGivingCheckoutSubmission(await boundedGivingJson(request))
+    if (submission.campaignGifts && !campaignGivingEnabled()) return response({error:'Campaign giving unavailable'},403)
     if (submission.transactionFeeMinor !== 0) throw new GivingCheckoutError('invalid')
     const address = trustedGivingClientAddress(request.headers)
     await dependencies.verifyTurnstile({

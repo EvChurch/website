@@ -138,7 +138,7 @@ describe('GivingFlow', () => {
     expect(container.textContent).not.toContain('Your gifts ·')
     expect(container.textContent).not.toContain('Plant')
     expect(container.textContent).not.toContain('Build')
-    expect(container.textContent).not.toContain('Try manual bank transfer')
+    expect(container.textContent).toContain('Try manual bank transfer')
     await act(async () => button(container,'Pay by bank')!.click())
     await act(async () => container.querySelector<HTMLButtonElement>('[data-turnstile]')!.click())
     await act(async () => button(container,'Continue to BlinkPay')!.click())
@@ -146,6 +146,31 @@ describe('GivingFlow', () => {
     expect(submissions[0]).toMatchObject({campaignGifts:gifts,amountMinor:58000,transactionFeeMinor:50,fundId:101,frequency:'one-off',firstPaymentDate:null,firstName:'Ada',turnstileToken:'turnstile-token'})
     expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('/drafts'))).toBe(false)
     expect(onVerified).not.toHaveBeenCalled()
+  })
+
+
+  it('prepares a large campaign manual transfer with its allocations and never confirms a payment', async () => {
+    const gifts=[{opportunityId:'plant' as const,amountMinor:600000},{opportunityId:'build' as const,amountMinor:400000}]
+    const onVerified=vi.fn()
+    vi.mocked(fetch).mockImplementation(async input => String(input)==='/api/giving/bank-transfer'
+      ? Response.json({accountName:'Auckland Evangelical Church Trust',accountNumber:'01-1845-0008260-05',particulars:'GIVESUNDAY26',code:'ALOVELACE',reference:'EV123',acknowledgementToken:'A'.repeat(43)})
+      : String(input)==='/api/giving/bank-transfer/acknowledge' ? Response.json({acknowledged:true,verified:false}) : new Response(null,{status:204}))
+    await act(async()=>root.render(<GivingFlow funds={[{...funds[0],code:'GIVESUNDAY26'}]} campaign={{gifts,onBack:vi.fn(),onVerified}} identity={{signedIn:true,firstName:'Ada',lastName:'Lovelace',email:'ada@example.com'}} gatewayOrigins={gatewayOrigins} turnstileSiteKey={siteKey} />))
+    expect(button(container,'Pay by bank')?.disabled).toBe(true)
+    await act(async()=>button(container,'Try manual bank transfer')!.click())
+    await act(async()=>container.querySelector<HTMLButtonElement>('[data-turnstile]')!.click())
+    const call=vi.mocked(fetch).mock.calls.find(([url])=>String(url)==='/api/giving/bank-transfer')!
+    expect(JSON.parse(String(call[1]?.body))).toMatchObject({campaignGifts:gifts,amountMinor:1000000,transactionFeeMinor:0})
+    expect(container.textContent).toContain('EV123')
+    await act(async()=>button(container,"I've set this up")!.click())
+    expect(onVerified).not.toHaveBeenCalled()
+    expect(vi.mocked(fetch).mock.calls.some(([url])=>String(url)==='/api/giving/checkouts')).toBe(false)
+  })
+
+  it('allows a gift under an increased configured BlinkPay cap', async () => {
+    await act(async()=>root.render(<GivingFlow blinkPayMaximumPaymentMinor={2000000} funds={[{...funds[0],code:'GIVESUNDAY26'}]} campaign={{gifts:[{opportunityId:'plant',amountMinor:1000000}],onBack:vi.fn(),onVerified:vi.fn()}} identity={{signedIn:true,firstName:'Ada',lastName:'Lovelace',email:'ada@example.com'}} gatewayOrigins={gatewayOrigins} turnstileSiteKey={siteKey} />))
+    expect(button(container,'Pay by bank')?.disabled).toBe(false)
+    expect(container.textContent).not.toContain('maximum total')
   })
 
   it('keeps the standard name and email questions for a guest Give Sunday gift', async () => {
@@ -543,6 +568,23 @@ describe('GivingFlow', () => {
     expect(container.textContent).toContain('complete your payment setup with your bank')
     expect(container.textContent).toContain('You’re giving $55.00 plus a $0.50 transaction fee to General every month, starting tomorrow. BlinkPay will charge $55.50 each time.')
     expect(container.textContent).not.toContain('$55.00 NZD')
+  })
+
+
+  it.each(['9999.50','9999.51','10000'])('offers manual transfer and checks the fee-inclusive BlinkPay boundary for %s', async (amount) => {
+    await act(async () => root.render(<GivingFlow funds={funds} gatewayOrigins={gatewayOrigins} turnstileSiteKey={siteKey} identity={{signedIn:true,firstName:'Ada',lastName:'Lovelace',email:'ada@example.com'}} />))
+    await act(async () => change(container.querySelector('input')!, amount))
+    await act(async () => button(container, 'Continue')?.click())
+    await act(async () => button(container, 'Just this once')?.click())
+    await act(async () => button(container, 'General')?.click())
+    const exceeded = amount !== '9999.50'
+    expect(button(container, 'Pay by bank')?.disabled).toBe(exceeded)
+    if (exceeded) {
+      expect(container.textContent).toContain('maximum total of $10,000.00 including the payment fee')
+      await act(async () => button(container, 'Try manual bank transfer')?.click())
+      expect(container.textContent).toContain('Bank transfer details')
+      expect(button(container, 'Continue to BlinkPay')).toBeUndefined()
+    }
   })
 
   it('hides a future-step preview when that answer is already editable', async () => {
