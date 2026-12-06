@@ -6,7 +6,7 @@ import type { Payload, TaskConfig } from 'payload'
 import { drizzleResultRows } from '@/lib/rock-connection-signups/db-result'
 import {
   buildSiteFeedbackNotification,
-  createResendSiteFeedbackTransport,
+  createSiteFeedbackTransport,
   sanitizeNotificationError,
   SITE_FEEDBACK_NOTIFICATION_WINDOW_MS,
   type SiteFeedbackNotificationSource,
@@ -320,7 +320,7 @@ const sendSiteFeedbackNotificationTask: TaskConfig<{
     output: await deliverSiteFeedbackNotification({
       feedbackId: input.feedbackId,
       notificationStore: createPayloadSiteFeedbackNotificationStore(req.payload),
-      transport: createResendSiteFeedbackTransport(),
+      transport: createSiteFeedbackTransport(),
     }),
   }),
 }

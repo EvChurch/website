@@ -1,5 +1,6 @@
 import type { Pool } from 'pg'
 import { randomUUID } from 'node:crypto'
+import { sendSesEmail, sendResendWithLedger, usesSes } from '@/lib/email/ses'
 
 import { givingBankTransferDetails } from './bank-transfer'
 import { createGivingBankAcknowledgementUrl } from './email-links'
@@ -159,7 +160,8 @@ export function buildGivingEmail(source: GivingEmailSource, now = new Date(), op
   }
   if (source.kind === 'bank-transfer-details') {
     const details = givingBankTransferDetails(source.fundCode, source.bankCode, source.bankReference)
-    const acknowledgementUrl = options.acknowledgementUrl ?? createGivingBankAcknowledgementUrl(source.checkoutId, now)
+    // Anchor the signed link to the persisted delivery timestamp so retries are immutable.
+    const acknowledgementUrl = options.acknowledgementUrl ?? createGivingBankAcknowledgementUrl(source.checkoutId, source.completedAt ? new Date(source.completedAt) : now)
     const text = [
       `Hi ${firstName},`, '', 'Here are the bank details for the gift you prepared at ev.church.', '',
       `Gift: ${summary}`, `Account name: ${details.accountName}`, `Account number: ${details.accountNumber}`,
@@ -249,6 +251,14 @@ export function createGivingEmailStore(pool: Pool) {
       return result.rows.map(({id}) => Number(id))
     },
   }
+}
+
+export function createGivingEmailTransport(): GivingEmailTransport {
+  return { async send(message, key) {
+    const from = process.env.GIVING_EMAIL_FROM?.trim() || process.env.SITE_FEEDBACK_EMAIL_FROM?.trim() || ''
+    if (!usesSes()) return sendResendWithLedger({ ...message, from }, key, () => createResendGivingEmailTransport().send(message, key))
+    return sendSesEmail({ ...message, from }, key)
+  } }
 }
 
 export function createResendGivingEmailTransport(fetchImplementation: typeof fetch = globalThis.fetch): GivingEmailTransport {

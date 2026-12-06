@@ -1,6 +1,6 @@
 import type { Payload, TaskConfig } from 'payload'
 
-import { createGivingEmailStore, createResendGivingEmailTransport, deliverGivingEmail } from '@/lib/giving/email'
+import { createGivingEmailStore, createGivingEmailTransport, deliverGivingEmail } from '@/lib/giving/email'
 import { requireGivingPostgresPool } from '@/lib/giving/postgres'
 import { SITE_FEEDBACK_NOTIFICATION_QUEUE } from '@/jobs/site-feedback-notification'
 
@@ -16,7 +16,7 @@ async function queueRecoverable(payload: Payload) {
 const sendGivingEmailTask: TaskConfig<{input:{id:number};output:{sent:boolean}}> = {
     slug:SEND_GIVING_EMAIL_TASK,retries:0,
     inputSchema:[{name:'id',type:'number',required:true}],outputSchema:[{name:'sent',type:'checkbox',required:true}],
-    handler:async({input,req})=>({output:await deliverGivingEmail({id:input.id,pool:requireGivingPostgresPool(req.payload),transport:createResendGivingEmailTransport()})}),
+    handler:async({input,req})=>({output:await deliverGivingEmail({id:input.id,pool:requireGivingPostgresPool(req.payload),transport:createGivingEmailTransport()})}),
 }
 const reconcileGivingEmailsTask: TaskConfig<{input:Record<string,never>;output:{queued:number}}> = {
     slug:RECONCILE_GIVING_EMAILS_TASK,retries:1,

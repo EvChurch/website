@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import type { PoolClient } from 'pg'
 import type { Auth0Identity } from '@/auth/auth0-identity'
 import { getPayloadClient } from '@/lib/payload'
-import { createResendSiteFeedbackTransport, type SiteFeedbackNotificationTransport } from '@/lib/site-feedback/notification'
+import { createSiteFeedbackTransport, type SiteFeedbackNotificationTransport } from '@/lib/site-feedback/notification'
 import { coursePostgresPool } from './postgres'
 import { findPublishedCourse, latestCourseEdition } from './service'
 import { completedLessonIds, readCourseSnapshot } from './model'
@@ -88,7 +88,7 @@ export function buildCourseInvitation(email: string, groupName: string, courseTi
 }
 
 /** One send per new invite. Unknown delivery is never silently retried with a new token. */
-export async function inviteToCourseGroup(identity: Auth0Identity, groupId: number, inputEmail: string, transport: SiteFeedbackNotificationTransport = createResendSiteFeedbackTransport()) {
+export async function inviteToCourseGroup(identity: Auth0Identity, groupId: number, inputEmail: string, transport: SiteFeedbackNotificationTransport = createSiteFeedbackTransport()) {
   const email = normalizeInvitationEmail(inputEmail)
   if (email === identity.email) throw new Error('You are already in this group.')
   const token = randomBytes(32).toString('base64url')
