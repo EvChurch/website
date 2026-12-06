@@ -13,7 +13,7 @@ import { withProduction } from '@/lib/sermon-management/workflow'
 import { withArticle } from '@/lib/sermon-articles/workflow'
 import { krispRequest, krispTranscript, validateKrispUploadURL, type KrispImport, type KrispStatus } from '@/lib/sermon-articles/krisp'
 import { reviewToken } from '@/lib/sermon-articles/security'
-import { createResendSiteFeedbackTransport } from '@/lib/site-feedback/notification'
+import { createSiteFeedbackTransport } from '@/lib/site-feedback/notification'
 
 export async function createArticleForProduction(payload: Payload, productionId: number) {
   return withProduction(payload, productionId, undefined, async (production, req) => {
@@ -138,7 +138,7 @@ async function sendReview(payload: Payload, id: number) {
     const url = new URL('/sermon-review', origin)
     url.hash = reviewToken(id, payload.secret)
     try {
-      await createResendSiteFeedbackTransport().send({
+      await createSiteFeedbackTransport().send({
         to: article.reviewEmail, subject: `Review your article: ${article.title}`,
         text: `Your article “${article.title}” is ready to review. Use this private link to listen, edit and resolve any questions. Approving publishes it immediately.\n\n${url}\n\nKeep this link private; it grants editing and publishing access.`,
         html: '',

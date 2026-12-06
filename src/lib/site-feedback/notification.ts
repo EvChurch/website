@@ -1,3 +1,5 @@
+import { sendSesEmail, sendResendWithLedger, usesSes } from '@/lib/email/ses'
+
 const RESEND_EMAILS_URL = 'https://api.resend.com/emails'
 const DEFAULT_TIMEOUT_MS = 10_000
 const SITE_ORIGIN = 'https://www.ev.church'
@@ -106,6 +108,14 @@ type ResendTransportOptions = {
 }
 
 type ResendResponse = { id?: unknown }
+
+export function createSiteFeedbackTransport(): SiteFeedbackNotificationTransport {
+  return { async send(message, key) {
+    const email = { ...message, from: message.from ?? process.env.SITE_FEEDBACK_EMAIL_FROM?.trim() ?? '' }
+    if (!usesSes()) return sendResendWithLedger(email, key, () => createResendSiteFeedbackTransport().send(message, key))
+    return sendSesEmail(email, key)
+  } }
+}
 
 export function createResendSiteFeedbackTransport(
   options: ResendTransportOptions = {},

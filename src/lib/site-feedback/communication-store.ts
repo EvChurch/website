@@ -6,7 +6,7 @@ import {
   validateCommunicationItems, type CommunicationFeedback, type CommunicationInput,
 } from './communication'
 import {
-  createResendSiteFeedbackTransport, type SiteFeedbackNotificationMessage,
+  createSiteFeedbackTransport, type SiteFeedbackNotificationMessage,
   type SiteFeedbackNotificationTransport,
 } from './notification'
 
@@ -89,7 +89,7 @@ export async function prepareFeedbackCommunication(pool: Pool, input: Communicat
 }
 
 export async function deliverFeedbackCommunication(
-  pool: Pool, id: string, transport: SiteFeedbackNotificationTransport = createResendSiteFeedbackTransport(),
+  pool: Pool, id: string, transport: SiteFeedbackNotificationTransport = createSiteFeedbackTransport(),
   now = new Date(),
 ) {
   const token = randomUUID()

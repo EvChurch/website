@@ -26,6 +26,13 @@ describe('giving emails',()=>{
     expect(message.text).toContain(acknowledgementUrl)
   })
 
+  it('keeps bank acknowledgement links immutable across delivery retries',()=>{
+    vi.stubEnv('GIVING_CHECKOUT_DIGEST_SECRET','s'.repeat(32));vi.stubEnv('APP_BASE_URL','https://www.ev.church')
+    const delivery={...source('bank-transfer-details'),completedAt:'2026-12-06T00:00:00Z'}
+    expect(buildGivingEmail(delivery,new Date('2026-12-06T01:00:00Z')))
+      .toEqual(buildGivingEmail(delivery,new Date('2026-12-06T02:00:00Z')))
+  })
+
   it('escapes giver and fund fields in HTML thank-you emails',()=>{
     const message=buildGivingEmail({
       ...source('blinkpay-thanks'),

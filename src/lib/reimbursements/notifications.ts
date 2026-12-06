@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { sendSesEmail, sendResendWithLedger, usesSes } from '@/lib/email/ses'
 import type { Pool } from 'pg'
 import { buildReportPdf, loadReportReceipts } from './pdf'
 import { buildReimbursementEmail } from './email'
@@ -11,8 +12,16 @@ export interface ReimbursementEmail { to: string; subject: string; text: string;
 export type EmailTransport = (message: ReimbursementEmail, idempotencyKey: string) => Promise<string>
 
 export const sendReimbursementEmail: EmailTransport = async (message, key) => {
-  const apiKey = process.env.RESEND_API_KEY?.trim()
   const from = process.env.REIMBURSEMENT_EMAIL_FROM?.trim() || process.env.GIVING_EMAIL_FROM?.trim() || process.env.SITE_FEEDBACK_EMAIL_FROM?.trim()
+  const email = { from: from ?? '', to: message.to, subject: message.subject, text: message.text, html: message.html,
+    replyTo: 'tataihono@ev.church', attachment: message.pdf ? { content: message.pdf, filename: message.filename || 'expense-report.pdf' } : undefined }
+  if (usesSes()) return (await sendSesEmail(email, key)).providerId
+  return (await sendResendWithLedger(email, key, async () => ({ providerId: await sendResendReimbursementEmail(message, key) }))).providerId
+}
+
+const sendResendReimbursementEmail: EmailTransport = async (message, key) => {
+  const from = process.env.REIMBURSEMENT_EMAIL_FROM?.trim() || process.env.GIVING_EMAIL_FROM?.trim() || process.env.SITE_FEEDBACK_EMAIL_FROM?.trim()
+  const apiKey = process.env.RESEND_API_KEY?.trim()
   if (!apiKey || !from) throw new Error('Reimbursement email provider is not configured')
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST', headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', 'Idempotency-Key': key },
