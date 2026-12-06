@@ -147,6 +147,13 @@ function returnToken(result: GivingCheckoutStartResult) {
 }
 
 describe('giving checkout orchestration', () => {
+  it('rejects an oversized BlinkPay gift before identity or repository/provider work', async () => {
+    const {checkout,repo,blinkPay}=service()
+    await expect(checkout.start({...context,submission:{...baseSubmission,amountMinor:1000000}})).rejects.toMatchObject({code:'invalid'})
+    expect(repo.checkouts).toHaveLength(0)
+    expect(blinkPay.createQuickPayment).not.toHaveBeenCalled()
+  })
+
   it.each(['one-off','monthly'] as const)('keeps existing %s return capabilities and provider operation identity across digest rotation', async (frequency) => {
     const {checkout,blinkPay,repo}=service()
     const started=await checkout.start({...context,submission:{...baseSubmission,frequency,firstPaymentDate:frequency==='one-off'?null:'2026-09-01'}})

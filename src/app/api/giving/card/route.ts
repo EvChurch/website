@@ -15,6 +15,7 @@ export const dynamic = 'force-dynamic'
 export async function POST(request: NextRequest) {
   return handleGivingCheckoutPost(request, {
     ...givingCheckoutRouteDefaults,
+    paymentProvider: 'stripe',
     async authority() {
       const environment = configuredGivingEnvironment()
       return environment && stripeGivingAvailable(environment) ? { contextKey:environment,environment,synthetic:environment==='sandbox' } : null

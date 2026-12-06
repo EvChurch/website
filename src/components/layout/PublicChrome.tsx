@@ -48,6 +48,7 @@ export function PublicChrome({
   announcement,
   footer,
   givingFunds,
+  givingBlinkPayMaximumPaymentMinor,
   givingTransactionFeeMinor = DEFAULT_GIVING_TRANSACTION_FEE_MINOR,
   givingRuntime,
   supportProfiles = [],
@@ -60,6 +61,7 @@ export function PublicChrome({
   footer: ReactNode
   givingFunds: PublicGivingFund[]
   givingTransactionFeeMinor?: number
+  givingBlinkPayMaximumPaymentMinor?: number
   givingRuntime: GivingRuntimeConfiguration | null
   supportProfiles?: PublicSupportProfile[]
   campaignGivingEnabled?: boolean
@@ -136,7 +138,7 @@ export function PublicChrome({
   const givingExperience = regularGivingFunds.length > 0
     ? <GivingFlow
         funds={regularGivingFunds}
-        transactionFeeMinor={givingTransactionFeeMinor}
+        transactionFeeMinor={givingTransactionFeeMinor} blinkPayMaximumPaymentMinor={givingBlinkPayMaximumPaymentMinor}
         identity={{ signedIn: memberChrome.memberProfile !== null }}
         resumeRequested={givingResumeRequested}
         turnstileSiteKey={givingTurnstileSiteKey}
@@ -156,7 +158,7 @@ export function PublicChrome({
       resumeRequested={givingResumeRequested}
       givingExperience={givingExperience}
       campaignGivingExperience={campaignGivingEnabled ? <CampaignGivingFlow embedded renderPayment={campaign => <GivingFlow
-        funds={givingFunds} campaign={campaign} transactionFeeMinor={givingTransactionFeeMinor}
+        funds={givingFunds} campaign={campaign} transactionFeeMinor={givingTransactionFeeMinor} blinkPayMaximumPaymentMinor={givingBlinkPayMaximumPaymentMinor}
         identity={{ signedIn: memberChrome.memberProfile !== null }} resumeRequested={givingResumeRequested}
         turnstileSiteKey={givingTurnstileSiteKey} gatewayOrigins={givingRuntime?.gatewayOrigins ?? []} cardFees={givingRuntime?.card?.fees}
       />} /> : null}

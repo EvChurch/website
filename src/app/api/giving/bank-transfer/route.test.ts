@@ -71,6 +71,16 @@ describe('POST giving bank transfer', () => {
   })
   beforeEach(() => {vi.stubEnv('GIVING_RATE_LIMIT_SECRET', 'r'.repeat(32));vi.stubEnv('GIVING_CHECKOUT_DIGEST_SECRET','s'.repeat(32));vi.stubEnv('GIVING_ACQUISITION_PAUSED','false')})
 
+  it('rejects campaign transfers when campaign giving is disabled before side effects', async () => {
+    vi.stubEnv('GIVING_CAMPAIGN_ENABLED', 'false')
+    const deps = dependencies()
+    const response = await handleGivingBankTransferPost(request({ ...body, amountMinor: 1000000, campaignGifts: [{ opportunityId: 'build', amountMinor: 1000000 }] }), deps)
+    expect(response.status).toBe(403)
+    expect(deps.verifyTurnstile).not.toHaveBeenCalled()
+    expect(deps.rateLimitStore.increment).not.toHaveBeenCalled()
+    expect(deps.prepare).not.toHaveBeenCalled()
+  })
+
   it('applies the same abuse controls and returns private exact bank instructions', async () => {
     const deps = dependencies()
     const response = await handleGivingBankTransferPost(request(), deps)

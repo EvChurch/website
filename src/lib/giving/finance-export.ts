@@ -51,3 +51,25 @@ export async function givingAllocationFinanceCsv(pool: Pool, from: string, to: s
   const columns = ['gift_id','checkout_reference','provider_payment_id','rock_person_alias_id','donor_name','opportunity_id','reference','gl_code','gl_name','project','allocation_cents']
   return '\uFEFF'+[columns.map(csvCell).join(','),...result.rows.map((row:Record<string,unknown>)=>columns.map(column=>csvCell(row[column])).join(','))].join('\r\n')+'\r\n'
 }
+
+/** Prepared transfers are instructions only, never confirmed income. */
+export async function givingManualAllocationFinanceCsv(pool: Pool, from: string, to: string) {
+  validateRange(from,to)
+  const result = await pool.query(`SELECT checkout.id checkout_id,checkout.correlation_key checkout_reference,
+    giver.name donor_name,giver.bank_reference,checkout.bank_code,checkout.fund_code,
+    checkout.amount_minor transfer_cents,checkout.bank_details_prepared_at prepared_at,
+    checkout.bank_setup_acknowledged_at acknowledged_at,'unverified' receipt_status,
+    allocation.opportunity_id,allocation.reference,allocation.gl_code,allocation.gl_name,
+    allocation.project,allocation.amount_minor allocation_cents
+    FROM giving_checkouts checkout
+    JOIN giving_givers giver ON giver.id=checkout.giver_id AND giver.context_key=checkout.context_key
+    JOIN giving_checkout_allocations allocation ON allocation.checkout_id=checkout.id
+    WHERE checkout.context_key='production' AND checkout.environment='production' AND checkout.synthetic=false
+      AND checkout.payment_provider='manual' AND checkout.bank_details_prepared_at IS NOT NULL
+      AND checkout.bank_details_prepared_at>=($1::date::timestamp AT TIME ZONE 'Pacific/Auckland')
+      AND checkout.bank_details_prepared_at<(($2::date+1)::timestamp AT TIME ZONE 'Pacific/Auckland')
+    ORDER BY checkout.id,allocation.opportunity_id LIMIT 25001`,[from,to])
+  if(result.rows.length>25000) throw new Error('Choose a shorter date range')
+  const columns=['checkout_id','checkout_reference','donor_name','bank_reference','bank_code','fund_code','transfer_cents','prepared_at','acknowledged_at','receipt_status','opportunity_id','reference','gl_code','gl_name','project','allocation_cents']
+  return '\uFEFF'+[columns.map(csvCell).join(','),...result.rows.map((row:Record<string,unknown>)=>columns.map(column=>csvCell(row[column])).join(','))].join('\r\n')+'\r\n'
+}

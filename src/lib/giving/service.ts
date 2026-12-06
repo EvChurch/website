@@ -1,5 +1,6 @@
 import { CAMPAIGN_CHECKOUT_NAME, CAMPAIGN_CHECKOUT_FUND_CODE, campaignGiftsSchema, campaignGiftDefinition, campaignGiftTotal, type CampaignCheckoutGift } from './campaign-checkout'
 import { assertBlinkPayPaymentDetails } from './blinkpay/payment-provenance'
+import { exceedsBlinkPayPaymentLimit } from './blinkpay/limits'
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto'
 
 import type { Pool, PoolClient } from 'pg'
@@ -129,6 +130,7 @@ export interface GivingCheckoutBlinkPayClient {
 }
 
 interface GivingCheckoutDependencies {
+  maximumPaymentMinor?: number
   repository: GivingCheckoutRepository
   blinkPay: GivingCheckoutBlinkPayClient | ((environment: GivingContext['environment']) => GivingCheckoutBlinkPayClient)
   resolveIdentity(input: GivingContext & { checkoutId: number; identity: GivingIdentityInput }): Promise<ResolvedGivingIdentity>
@@ -230,7 +232,6 @@ export async function prepareGivingBankTransfer(
   dependencies: GivingBankTransferDependencies,
 ): Promise<GivingBankTransferPreparation & { checkoutId: number; emailDeliveryId: number }> {
   const submission = validateGivingCheckoutSubmission(input.submission)
-  if (submission.campaignGifts) throw new GivingCheckoutError('invalid') // Manual transfers need an allocation-aware matching process.
   const now = dependencies.now?.() ?? new Date()
   const random = dependencies.randomBytes ?? randomBytes
   const uuid = dependencies.uuid ?? randomUUID
@@ -352,6 +353,7 @@ export function createGivingCheckoutService(dependencies: GivingCheckoutDependen
 
   async function start(input: GivingContext & { submission: GivingCheckoutSubmission }) {
     const submission = validateGivingCheckoutSubmission(input.submission)
+    if (exceedsBlinkPayPaymentLimit(submission.amountMinor, submission.transactionFeeMinor, dependencies.maximumPaymentMinor)) throw new GivingCheckoutError('invalid')
     const current = now()
     const returnToken = random(32).toString('base64url')
     const statusToken = random(32).toString('base64url')

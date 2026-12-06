@@ -1,4 +1,5 @@
 import { campaignGivingEnabled } from '@/lib/giving/campaign-enabled'
+import { exceedsBlinkPayPaymentLimit, blinkPayPaymentLimitMessage, BLINKPAY_MAX_PAYMENT_MINOR } from '@/lib/giving/blinkpay/limits'
 import { NextRequest, NextResponse } from 'next/server'
 
 import { currentGivingMemberSubject, resolveCurrentGivingMemberIdentity, givingIdentityForMemberSubmission } from '@/auth/giving-member-identity'
@@ -14,6 +15,7 @@ import { boundedGivingJson, GIVING_PRIVATE_HEADERS, InvalidGivingRequestError, i
 import { givingReturnDestinationFromRequest, givingReturnToCookieName } from '@/lib/giving/return-destination'
 import { createGivingCheckoutService, createPostgresGivingCheckoutRepository, GivingCheckoutError, validateGivingCheckoutSubmission, type GivingCheckoutStartResult, type GivingCheckoutSubmission } from '@/lib/giving/service'
 import { getGivingTransactionFeeMinor } from '@/lib/giving/settings'
+import { getGivingBlinkPayMaximumPaymentMinor } from '@/lib/giving/blinkpay/payment-limit-config'
 import { GivingSubmissionAdmissionError, requireCurrentGivingSubmission } from '@/lib/giving/submission-version'
 import { getPayloadClient } from '@/lib/payload'
 import { verifyTurnstileToken } from '@/lib/turnstile'
@@ -30,6 +32,8 @@ export function configuredGivingCheckoutAuthority(config: ReturnType<typeof load
   }
 }
 export interface GivingCheckoutRouteDependencies {
+  paymentProvider?: 'blinkpay' | 'stripe'
+  maximumPaymentMinor?(): Promise<number>
   authority(request: NextRequest): Promise<Authority>
   transactionFeeMinor(request: NextRequest, submission?: GivingCheckoutSubmission): Promise<number>
   rateLimitStore: GivingRateLimitStore
@@ -80,6 +84,7 @@ async function defaultStart(authority: GivingContext, submission: GivingCheckout
   const identityRepository = createGivingIdentityRepository(pool)
   const service = createGivingCheckoutService({
     repository: createPostgresGivingCheckoutRepository(pool),
+    maximumPaymentMinor: await getGivingBlinkPayMaximumPaymentMinor(),
     blinkPay: getBlinkPayRuntimeClient(authority.environment),
     digestSecret: process.env.GIVING_CHECKOUT_DIGEST_SECRET ?? '',
     resolveIdentity(input) {
@@ -100,6 +105,7 @@ async function defaultStart(authority: GivingContext, submission: GivingCheckout
 
 export const givingCheckoutRouteDefaults: GivingCheckoutRouteDependencies = {
   authority: defaultAuthority,
+  maximumPaymentMinor: () => getGivingBlinkPayMaximumPaymentMinor(),
   async transactionFeeMinor() {
     return getGivingTransactionFeeMinor()
   },
@@ -130,6 +136,12 @@ export async function handleGivingCheckoutPost(request: NextRequest, dependencie
       return response({ error: 'Campaign giving unavailable' }, 403)
     }
     if (submission.transactionFeeMinor !== await dependencies.transactionFeeMinor(request, submission)) throw new GivingCheckoutError('invalid')
+    if (dependencies.paymentProvider !== 'stripe') {
+      const maximum = await dependencies.maximumPaymentMinor?.() ?? BLINKPAY_MAX_PAYMENT_MINOR
+      if (exceedsBlinkPayPaymentLimit(submission.amountMinor, submission.transactionFeeMinor, maximum)) {
+        return response({ error: blinkPayPaymentLimitMessage(maximum), code: 'blinkpay-amount-limit' }, 422)
+      }
+    }
     const address = trustedGivingClientAddress(request.headers)
     await dependencies.verifyTurnstile({ token: submission.turnstileToken, remoteIp: address, expectedHostname: expectedTurnstileHostname(), expectedAction: GIVING_CHECKOUT_TURNSTILE_ACTION })
     const memberSubject = await dependencies.memberSubject?.(request) ?? null

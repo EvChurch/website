@@ -46,3 +46,11 @@ Each payment appears once, with its allocations nested beneath it. Ordinary gift
 Gift and allocation totals are before refunds. Successful and pending refund amounts, verification timestamps, dispute status and payout references are returned on payments. A null refund amount is not verified zero. The summary's `refundReview` counts payments with refunds, disputes or no refund verification; inspect payment records and provider reports before posting adjustments. Refunds are not automatically divided across allocations. Processor net describes the original charge before refund adjustments, not a confirmed bank payout.
 
 Keep keys and giving records within authorised finance workflows. Never put an API key in a URL or email it.
+
+## Match manual campaign transfers
+
+Use the administrator export with `format=manual-allocations` and the same `from` and `to` dates to download prepared campaign transfer instructions. It contains the donor’s bank reference and code, intended total, acknowledgement time, and each saved opportunity allocation with its GL code and project.
+
+Every row is **unverified**, even after the donor selects **I’ve set this up**. Match the actual bank deposit before recording income in finance. The transfer total repeats for each allocation: count it once per checkout, and use the allocation amounts as its breakdown. These records do not enter the confirmed payment export or campaign totals.
+
+The deployment environment variable `GIVING_BLINKPAY_MAX_PAYMENT_MINOR` controls the BlinkPay maximum payment total in NZD cents, including the transaction fee. It defaults to `1000000` ($10,000); for example, `2000000` sets a $20,000 total cap. Confirm an increased merchant cap with BlinkPay before raising it, then redeploy the website with the updated variable. Changes apply to new checkouts; existing arrangements retain their agreed payment details.
