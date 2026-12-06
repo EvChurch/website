@@ -111,12 +111,15 @@ export async function syncCampuses(): Promise<SyncResult> {
           collection: 'campuses',
           id: existing.docs[0].id,
           data: mapped,
+          // Standalone workers refresh the website cache through its endpoint.
+          context: { skipCacheInvalidation: true },
         })
         result.updated++
       } else {
         await payload.create({
           collection: 'campuses',
           data: mapped,
+          context: { skipCacheInvalidation: true },
         })
         result.created++
       }

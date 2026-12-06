@@ -31,6 +31,7 @@ describe('campus sync location hydration', () => {
     mocks.getPayloadClient.mockResolvedValue({
       find: mocks.find,
       update: mocks.update,
+      create: mocks.create,
     })
   })
 
@@ -71,6 +72,7 @@ describe('campus sync location hydration', () => {
       expect.objectContaining({
         collection: 'campuses',
         id: 20,
+        context: { skipCacheInvalidation: true },
         data: expect.objectContaining({
           address: {
             street: '9-11 Rothwell Avenue, Rosedale',
@@ -81,6 +83,21 @@ describe('campus sync location hydration', () => {
         }),
       }),
     )
+  })
+
+  it('defers cache invalidation for newly created campuses to the website', async () => {
+    mocks.find.mockResolvedValue({ docs: [] })
+    mocks.create.mockResolvedValue({ id: 21 })
+    mocks.rockFetch.mockResolvedValueOnce([
+      { Id: 3, Name: 'West', Description: '', IsActive: true, Order: 2 },
+    ])
+
+    await expect(syncCampuses()).resolves.toMatchObject({ created: 1, errors: [] })
+
+    expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({
+      collection: 'campuses',
+      context: { skipCacheInvalidation: true },
+    }))
   })
 })
 
