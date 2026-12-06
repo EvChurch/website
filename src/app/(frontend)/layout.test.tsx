@@ -40,6 +40,7 @@ describe('FrontendLayout public rendering boundary', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.stubEnv('GIVING_CAMPAIGN_ENABLED','false')
+    vi.stubEnv('GIVING_BLINKPAY_MAX_PAYMENT_MINOR','1000000')
     mocks.loadSiteFeedbackSettings.mockResolvedValue(null)
     mocks.getCachedActiveGivingFunds.mockResolvedValue([
       { id: 1, name: 'General', code: 'GENERAL', sortOrder: 0, isDefault: true, apprenticeRelated: false },
@@ -75,6 +76,7 @@ describe('FrontendLayout public rendering boundary', () => {
     mocks.loadSiteFeedbackSettings.mockResolvedValue(feedback)
     mocks.resolveGivingPaymentRuntimeConfiguration.mockReturnValue(givingRuntime)
     mocks.getCachedGivingTransactionFeeMinor.mockResolvedValue(75)
+    vi.stubEnv('GIVING_BLINKPAY_MAX_PAYMENT_MINOR','2000000')
 
     const markup = renderToStaticMarkup(await FrontendLayout({ children: <section>Public page</section> }))
 
@@ -88,6 +90,7 @@ describe('FrontendLayout public rendering boundary', () => {
       launcher,
       givingFunds: [{ id: 1, name: 'General', code: 'GENERAL', sortOrder: 0, isDefault: true, apprenticeRelated: false }],
       givingTransactionFeeMinor: 75,
+      givingBlinkPayMaximumPaymentMinor: 2000000,
       givingRuntime,
       campaignGivingEnabled: false,
       supportProfiles: [],
