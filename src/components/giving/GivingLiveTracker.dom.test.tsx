@@ -28,7 +28,14 @@ it('refreshes, filters campuses, and keeps Greatest Need separate while keeping 
     expect(container.textContent).toContain('150% of $50,000+$25,000')
     expect(container.textContent).toContain('150%')
     expect(container.querySelector('[aria-label="$25,000 above target"]')?.textContent).toBe('+$25,000')
-    expect(container.querySelector('[data-campaign-overflow]')).toBeNull()
+    const overflow = container.querySelector('[data-campaign-overflow="plant"]')!
+    expect(container.querySelectorAll('[data-campaign-overflow]')).toHaveLength(1)
+    expect(overflow.getAttribute('stroke')).toBe(segments[0].getAttribute('stroke'))
+    expect(overflow.getAttribute('stroke-width')).toBe('3')
+    const outerPerimeter = 2 * Math.PI * 118
+    const arcFraction = (arc: Element) => Number(arc.getAttribute('stroke-dasharray')!.split(' ')[0]) / outerPerimeter
+    expect(arcFraction(overflow)).toBeCloseTo(0.5 * 5_000_000 / 47_500_000)
+
     expect(container.textContent).not.toContain('Thin outer arcs')
     receipts.plant = 6_500_000
     receipts.grow = 10_000_000
@@ -39,6 +46,11 @@ it('refreshes, filters campuses, and keeps Greatest Need separate while keeping 
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(container.querySelector('[aria-label="$15,000 above target"]')?.textContent).toBe('+$15,000')
     expect(container.querySelector('[aria-label="$50,000 above target"]')?.textContent).toBe('+$50,000')
+    expect(container.querySelectorAll('[data-campaign-overflow]')).toHaveLength(2)
+    expect(arcFraction(container.querySelector('[data-campaign-overflow="plant"]')!)).toBeCloseTo(0.3 * 5_000_000 / 47_500_000)
+    const growArc = container.querySelector('[data-campaign-overflow="grow"]')!
+    expect(arcFraction(growArc)).toBeCloseTo(5_000_000 / 47_500_000)
+    expect(Number(growArc.getAttribute('stroke-dashoffset')) / outerPerimeter).toBeCloseTo(-5_000_000 / 47_500_000)
     receipts.plant = 7_500_000
     receipts.grow = 0
     const select = container.querySelector('select')!
@@ -56,7 +68,7 @@ it('refreshes, filters campuses, and keeps Greatest Need separate while keeping 
     expect(container.textContent).toContain('+$25,000 above category targets')
     expect(container.querySelector('dl')?.textContent).toContain('Greatest Need$500,000')
     expect(container.textContent).not.toContain('shared across opportunities')
-    expect(container.querySelector('[data-campaign-overflow]')).toBeNull()
+    expect(container.querySelectorAll('[data-campaign-overflow]')).toHaveLength(1)
     const fullLengths = [...container.querySelectorAll('[data-campaign-segment]')].map(segment =>
       segment.getAttribute('stroke-dasharray')!.split(' ').map(Number))
     expect(fullLengths.every(([length, gap]) => length >= 0 && gap >= 0)).toBe(true)
