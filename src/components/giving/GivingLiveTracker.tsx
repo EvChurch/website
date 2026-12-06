@@ -60,6 +60,11 @@ export function GivingLiveTracker() {
     const start = offset; offset += length
     return { ...fund, length, start }
   })
+  const overflows = segments.flatMap(segment => {
+    if (segment.key === 'greatest-need') return []
+    const excess = (displayed?.[segment.key] ?? 0) / CAMPAIGN_FUND_GOALS[segment.key] - 1
+    return excess > 0 ? [{ ...segment, excess }] : []
+  })
   return <main className="mx-auto max-w-[460px] px-6 pt-[max(22px,env(safe-area-inset-top))] pb-[max(24px,env(safe-area-inset-bottom))]">
     <header className="mb-6 flex items-center justify-between gap-4">
       <h1 className="text-[26px] font-bold tracking-tight">One-off giving</h1>
@@ -76,10 +81,18 @@ export function GivingLiveTracker() {
     </label>
     <div className="relative mx-auto my-6 size-[248px] max-[375px]:size-[220px]" role="img"
       aria-label={total === null ? 'Giving progress loading' : `${money(total)} given, ${percent}% of ${money(goal)} target`}>
-      <svg viewBox="0 0 240 240" aria-hidden="true" className="size-full -rotate-90 fill-none stroke-[16]">
+      <svg viewBox="-8 -8 256 256" aria-hidden="true" className="size-full -rotate-90 fill-none stroke-[16]">
         <circle cx="120" cy="120" r="106" stroke="#2d2025" />
         {segments.map(({ key, color, length, start }) => {
           return <circle key={key} data-campaign-segment={key} cx="120" cy="120" r="106" stroke={color} strokeDasharray={`${length} ${circumference - length}`} strokeDashoffset={-start}
+            className="motion-safe:transition-[stroke-dasharray,stroke-dashoffset] motion-safe:duration-500" />
+        })}
+        {overflows.map(({ key, color, excess, start, length: segmentLength }) => {
+          const radius = 118
+          const perimeter = 2 * Math.PI * radius
+          const length = Math.min(1, excess) * segmentLength / circumference * perimeter
+          return <circle key={key} data-campaign-overflow={key} cx="120" cy="120" r={radius} stroke={color} strokeWidth={3}
+            strokeDasharray={`${length} ${perimeter - length}`} strokeDashoffset={-start / circumference * perimeter}
             className="motion-safe:transition-[stroke-dasharray,stroke-dashoffset] motion-safe:duration-500" />
         })}
       </svg>
