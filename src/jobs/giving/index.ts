@@ -1,4 +1,6 @@
 import type { Payload, TaskConfig } from 'payload'
+import { requireGivingPostgresPool } from '@/lib/giving/postgres'
+import { recoverStalledGivingReconciliation, withGivingReconciliationLock } from './recovery'
 
 export const PROCESS_BLINKPAY_WEBHOOK_EVENT_TASK = 'processBlinkPayWebhookEvent'
 export const RECONCILE_GIVING_LIFECYCLE_TASK = 'reconcileGivingLifecycle'
@@ -8,6 +10,16 @@ export const GIVING_LIFECYCLE_AUTO_RUN = {
   queue: GIVING_LIFECYCLE_QUEUE,
   limit: 10,
 } as const
+
+type GivingSchedule = NonNullable<TaskConfig['schedule']>[number]
+export const beforeGivingReconciliationSchedule: NonNullable<NonNullable<GivingSchedule['hooks']>['beforeSchedule']> = async (args) => {
+  const result = await withGivingReconciliationLock(requireGivingPostgresPool(args.req.payload), async (client) => {
+    const recovered = await recoverStalledGivingReconciliation(client)
+    if (recovered) args.req.payload.logger.warn({ category: 'giving-reconciliation-recovered', jobs: recovered })
+    return args.defaultBeforeSchedule(args)
+  })
+  return result.acquired ? result.value : { shouldSchedule: false }
+}
 
 interface GivingJobRunners {
   processEvent(eventId: number, payload: Payload): Promise<{ status: 'skipped' | 'processed' | 'retry' }>
@@ -39,7 +51,7 @@ export function createGivingJobConfigs(runners: GivingJobRunners) {
       { name: 'recurringSchedules', type: 'number', required: true },
       { name: 'recurringFailures', type: 'number', required: true },
     ],
-    schedule: [{ cron: '*/5 * * * *', queue: GIVING_LIFECYCLE_QUEUE }],
+    schedule: [{ cron: '*/5 * * * *', queue: GIVING_LIFECYCLE_QUEUE, hooks: { beforeSchedule: beforeGivingReconciliationSchedule } }],
     handler: async ({ req }) => ({ output: await runners.reconcile(req.payload) }),
   }
   return [processEvent, reconcile]
