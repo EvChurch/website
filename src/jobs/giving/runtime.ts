@@ -5,6 +5,7 @@ import { requireGivingPostgresPool } from '@/lib/giving/postgres'
 import { createGivingLifecycleProcessor, createPostgresGivingLifecycleStore, createUnknownCancellationReconciler, runGivingReconciliation } from '@/lib/giving/reconciliation'
 import { createGivingCheckoutService, createPostgresGivingCheckoutRepository } from '@/lib/giving/service'
 import { reconcileRecurringGiving } from '@/lib/giving/recurring-reconciliation'
+import { withGivingReconciliationLock } from './recovery'
 
 function runtime(payload: Payload) {
   const pool = requireGivingPostgresPool(payload)
@@ -25,6 +26,13 @@ export async function processGivingLifecycleEvent(eventId: number, payload: Payl
 }
 
 export async function reconcileGivingLifecycle(payload: Payload) {
+  const result = await withGivingReconciliationLock(requireGivingPostgresPool(payload), () => reconcile(payload))
+  if (!result.acquired) throw new Error('Giving reconciliation is already running')
+  payload.logger.info({ category: 'giving-reconciliation-completed', ...result.value })
+  return result.value
+}
+
+async function reconcile(payload: Payload) {
   const dependencies = runtime(payload)
   const reconciliation = await runGivingReconciliation({
     store: dependencies.store,
