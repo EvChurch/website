@@ -226,6 +226,19 @@ describe("NextStepsLauncher", () => {
     expect(container.querySelector('[data-directed-fund]')?.textContent).toBe('12');
   });
 
+  it('resolves stable fund-record links without needing a published support profile', async () => {
+    window.history.replaceState(null, '', '/about?launcher=give&fundId=99');
+    await act(async () => root.render(<GivingExperienceProvider serverEligibility="production" givingExperience={<DirectedGivingProbe />}><NextStepsLauncher campuses={campuses} items={items} /></GivingExperienceProvider>));
+    expect(container.querySelector('[data-directed-fund]')?.textContent).toBe('99');
+  });
+
+  it('keeps an old profile link directed to its post-apprentice fund record', async () => {
+    window.history.replaceState(null, '', '/about?launcher=give&fund=former-apprentice');
+    const profiles = [{...supportProfiles[0],slug:'former-apprentice',fundId:99,postApprenticeRelated:true}];
+    await act(async () => root.render(<GivingExperienceProvider serverEligibility="production" supportProfiles={profiles} givingExperience={<DirectedGivingProbe />}><NextStepsLauncher campuses={campuses} items={items} /></GivingExperienceProvider>));
+    expect(container.querySelector('[data-directed-fund]')?.textContent).toBe('99');
+  });
+
   it('does not silently select the general fund for an unknown directed link', async () => {
     window.history.replaceState(null, '', '/about?launcher=give&fund=unknown');
     await act(async () => root.render(<GivingExperienceProvider serverEligibility="production" supportProfiles={supportProfiles} givingExperience={<DirectedGivingProbe />}><NextStepsLauncher campuses={campuses} items={items} /></GivingExperienceProvider>));

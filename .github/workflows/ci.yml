@@ -57,9 +57,15 @@ jobs:
       - name: Check TypeScript
         run: pnpm typecheck
 
+      - name: Create isolated apprenticeship boundary test database
+        env:
+          PGPASSWORD: synthetic-giving-tests
+        run: psql -h 127.0.0.1 -U postgres -d postgres -c 'CREATE DATABASE giving_completed_apprenticeship_test'
+
       - name: Run tests
         env:
           GIVING_STRIPE_TEST_DATABASE_URL: postgresql://postgres:synthetic-giving-tests@localhost:5432/giving_stripe_test
+          GIVING_COMPLETED_TEST_DATABASE_URL: postgresql://postgres:synthetic-giving-tests@localhost:5432/giving_completed_apprenticeship_test
         run: pnpm test
 
   rock-sync-image:

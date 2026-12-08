@@ -1,3 +1,4 @@
+import { CompletedApprenticeshipError } from '@/lib/giving/completed-apprenticeships'
 import { givingSubmissionVersion } from '@/lib/giving/submission-version'
 import { NextRequest } from 'next/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -61,6 +62,16 @@ describe('POST giving bank transfer', () => {
     expect(deps.rateLimitStore.increment).not.toHaveBeenCalled()
     expect(deps.prepare).not.toHaveBeenCalled()
   })
+  it('directs a retired-fund submission to instructions before identity or payment work', async () => {
+    const deps = { ...dependencies(), requireFundOpen: vi.fn(async () => { throw new CompletedApprenticeshipError({ id: 5, name: 'Fictional former apprentice' }) }) }
+    const result = await handleGivingBankTransferPost(request({ ...body, fundId: 5 }), deps)
+    expect(result.status).toBe(409)
+    expect(await result.json()).toMatchObject({ supportFund: { id: 5, name: 'Fictional former apprentice' }, supportUrl: '/about?launcher=give&fundId=5' })
+    expect(deps.verifyTurnstile).not.toHaveBeenCalled()
+    expect(deps.rateLimitStore.increment).not.toHaveBeenCalled()
+    expect(deps.prepare).not.toHaveBeenCalled()
+  })
+
   it('pauses new acquisition before any identity or provider work', async () => {
     vi.stubEnv('GIVING_ACQUISITION_PAUSED','true')
     const deps=dependencies()

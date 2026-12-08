@@ -32,6 +32,8 @@ export interface ProviderOperationAttempt {
   errorCode?: string
 }
 
+export type GivingFundGender = 'male' | 'female' | 'unspecified'
+
 export interface PublicGivingFund {
   id: number
   name: string
@@ -40,6 +42,8 @@ export interface PublicGivingFund {
   isDefault: boolean
   apprenticeRelated: boolean
   studentMinisterRelated?: boolean
+  postApprenticeRelated?: boolean
+  gender?: GivingFundGender | null
 }
 
 export const GIVING_REQUEST_MARKERS = {

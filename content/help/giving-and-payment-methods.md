@@ -51,3 +51,11 @@ If you cancel at BlinkPay, you return to the giving flow. Ev checks the saved pa
 If the flow says it is still checking, do not start another payment or switch methods. Ev verifies the outcome with the provider. A payment confirmation is separate from the provider paying funds into Ev’s bank account, and is not an annual charitable tax receipt.
 
 [Manage recurring giving](/help/manage-recurring-giving).
+
+## Completed apprenticeships
+
+When an apprenticeship has finished, its About card shows **Apprenticeship finished** and **Support instructions**. Old personal giving links and saved gifts for that fund open **Support for the next chapter**, which thanks supporters and explains how to continue supporting the person directly. Reloading or reopening a saved giving entry restores the gift for up to 15 minutes; explicitly closing the giving flow discards it. New gifts to that apprenticeship fund cannot proceed through Ev checkout.
+
+Future support is a direct bank transfer to the individual outside Ev. As you are giving directly to the individual, this is no longer eligible for a tax credit. If approved details are available, arrange the transfer in your own bank. Viewing instructions does not set up a gift. If details are unavailable, the page shows no bank details and offers no payment action.
+
+In the main giving flow, **Choose another fund** returns to fund selection and keeps the amount you entered. Select an active fund explicitly to continue. Existing recurring arrangements are unchanged; contact Ev about any arrangement that needs review.

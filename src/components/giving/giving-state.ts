@@ -1,3 +1,4 @@
+import { completedApprenticeshipForFund } from '@/lib/giving/completed-apprenticeships'
 import type { PublicGivingFund } from '@/lib/giving/contracts'
 import type { GivingFrequency } from '@/lib/giving/blinkpay/types'
 import { isGivingStartDateValid } from './steps/StartingDateStep'
@@ -63,7 +64,7 @@ export function createGivingState(
   preset?: GivingGiftPreset | null,
 ): GivingState {
   const fund = directedFundId === null
-    ? funds.find((fund) => fund.isDefault) ?? null
+    ? funds.find((fund) => fund.isDefault && !completedApprenticeshipForFund(fund)) ?? null
     : funds.find((fund) => fund.id === directedFundId) ?? null
   const prefilled = preset && fund && Number.isSafeInteger(preset.amountMinor) && preset.amountMinor > 0 ? preset : null
   return {

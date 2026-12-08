@@ -1,3 +1,4 @@
+import { requireOpenGivingFund } from './completed-apprenticeships'
 import { CAMPAIGN_CHECKOUT_NAME, CAMPAIGN_CHECKOUT_FUND_CODE, campaignGiftsSchema, campaignGiftDefinition, campaignGiftTotal, type CampaignCheckoutGift } from './campaign-checkout'
 import { assertBlinkPayPaymentDetails } from './blinkpay/payment-provenance'
 import { exceedsBlinkPayPaymentLimit } from './blinkpay/limits'
@@ -600,6 +601,8 @@ export function createPostgresGivingCheckoutRepository(pool: Pool): GivingChecko
     createOrReuse(input) {
       return tx(pool, async (client) => {
         await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [input.submissionKeyDigest])
+        const currentFund = (await client.query<{ id: number; name: string; gender: import('./contracts').GivingFundGender | null; postApprenticeRelated: boolean }>('SELECT id,name,gender,post_apprentice_related AS \"postApprenticeRelated\" FROM giving_funds WHERE id=$1 FOR UPDATE', [input.submission.fundId])).rows[0]
+        if (currentFund) requireOpenGivingFund(currentFund)
         const existingResult = (await client.query(
           `SELECT ${CHECKOUT_SELECT},return_capability_consumed_at,return_capability_expires_at FROM giving_checkouts WHERE submission_key_digest=$1 FOR UPDATE`,
           [input.submissionKeyDigest],

@@ -1,3 +1,4 @@
+import { requireOpenGivingFund } from './completed-apprenticeships'
 import type Stripe from 'stripe'
 import { z } from 'zod'
 
@@ -5,6 +6,9 @@ import { z } from 'zod'
 // A future product catalog can use the same snapshot without becoming a giving fund.
 export interface CartProduct {
   id: string
+  fundCode?: string
+  fundId?: number
+  postApprenticeRelated?: boolean
   title: string
   fixedAmountMinor: number | null
   allowCustomAmount?: boolean
@@ -34,6 +38,7 @@ export function snapshotCart(value: unknown, catalog: readonly CartProduct[]): C
   const lines = input.lines.map(({ productId, quantity, customAmountMinor }) => {
     const product = catalog.find(item => item.id === productId)
     if (!product || seen.has(productId)) throw new Error('Invalid cart item')
+    requireOpenGivingFund({ id: product.fundId ?? 0, name: product.title, postApprenticeRelated: product.postApprenticeRelated })
     seen.add(productId)
     if (customAmountMinor !== undefined && !product.allowCustomAmount) throw new Error('Custom amounts are not available for this item')
     const price = customAmountMinor ?? product.fixedAmountMinor
@@ -50,6 +55,7 @@ export function snapshotCart(value: unknown, catalog: readonly CartProduct[]): C
 
 // Matches the site's existing one-off Stripe Checkout contract. No SDK client or credentials here.
 export function stripeCartRequest(cart: CartSnapshot): Stripe.Checkout.SessionCreateParams {
+  for (const line of cart.lines) requireOpenGivingFund({ id: line.fundId ?? 0, name: line.title, postApprenticeRelated: line.postApprenticeRelated })
   return {
     ui_mode: 'elements', mode: 'payment', currency: 'nzd', allowed_payment_method_types: ['card'],
     automatic_tax: { enabled: false }, adaptive_pricing: { enabled: false },

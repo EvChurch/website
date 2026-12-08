@@ -1,4 +1,6 @@
 "use client";
+import { CompletedApprenticeshipHandoff } from '@/components/giving/CompletedApprenticeshipHandoff'
+import { completedApprenticeshipForProfile } from '@/lib/giving/completed-apprenticeships'
 import { MediaImage } from '@/components/media/MediaImage';
 
 import Image from "next/image";
@@ -439,6 +441,7 @@ export function NextStepsLauncher({
   const registrationInstanceIdParam = searchParams.get("registrationInstanceId");
   const groupGuidParam = searchParams.get("groupGuid");
   const fundSlugParam = searchParams.get("fund");
+  const fundIdParam = searchParams.get("fundId");
   const pathname = initialPathname ?? currentPathname ?? "/";
   const [state, dispatch] = useReducer(launcherReducer, null, () =>
     createLauncherState(),
@@ -488,11 +491,13 @@ export function NextStepsLauncher({
       registrationInstanceIdParam,
       groupGuidParam,
       fundSlugParam,
+      fundIdParam,
     }: {
       target: string;
       registrationInstanceIdParam?: string | null;
       groupGuidParam?: string | null;
       fundSlugParam?: string | null;
+      fundIdParam?: string | null;
     }) => {
       if (
         !campusReady ||
@@ -506,7 +511,9 @@ export function NextStepsLauncher({
         if (!giving.givingSurfaceAvailable) return false;
         const profile = fundSlugParam ? giving.supportProfiles.find((candidate) => candidate.slug === fundSlugParam && candidate.fundId !== null) : null;
         if (fundSlugParam && !profile) return false;
-        giving.selectGivingFund(profile?.fundId ?? null);
+        const fundId = fundIdParam && /^[1-9][0-9]*$/.test(fundIdParam) ? Number(fundIdParam) : null;
+        if (fundIdParam && (!fundId || !Number.isSafeInteger(fundId))) return false;
+        giving.selectGivingFund(profile?.fundId ?? fundId);
         dispatch({
           type: "openGiving",
           presentation: isMobile ? "fullscreen" : "compact",
@@ -599,6 +606,7 @@ export function NextStepsLauncher({
           ),
           groupGuidParam: url.searchParams.get("groupGuid"),
           fundSlugParam: url.searchParams.get("fund"),
+          fundIdParam: url.searchParams.get("fundId"),
         })
       ) {
         return;
@@ -687,7 +695,7 @@ export function NextStepsLauncher({
     }
     const handledTargetKey = [
       `${pathname}?launcher=${launcherTarget}`,
-      launcherTarget === "give" ? `fund=${fundSlugParam ?? ""}` : "",
+      launcherTarget === "give" ? `fund=${fundSlugParam ?? ""}&fundId=${fundIdParam ?? ""}` : "",
       launcherTarget === "registration"
         ? `registrationInstanceId=${registrationInstanceIdParam ?? ""}`
         : launcherTarget === CONNECT_GROUP_LAUNCHER_TARGET
@@ -702,6 +710,7 @@ export function NextStepsLauncher({
       !openLauncherTarget({
         target: launcherTarget,
         fundSlugParam,
+        fundIdParam,
         registrationInstanceIdParam,
         groupGuidParam,
       })
@@ -716,6 +725,7 @@ export function NextStepsLauncher({
     campusReady,
     launcherTarget,
     fundSlugParam,
+    fundIdParam,
     pathname,
     registrationInstanceIdParam,
     groupGuidParam,
@@ -734,6 +744,7 @@ export function NextStepsLauncher({
     const nextSearchParams = new URLSearchParams(searchParams.toString());
     nextSearchParams.delete("launcher");
     nextSearchParams.delete("fund");
+    nextSearchParams.delete("fundId");
     nextSearchParams.delete("registrationInstanceId");
     nextSearchParams.delete("groupGuid");
     const query = nextSearchParams.toString();
@@ -1164,13 +1175,15 @@ export function NextStepsLauncher({
       case "supportProfile": {
         const profile = giving.supportProfiles.find((candidate) => candidate.slug === (state.view.type === "supportProfile" ? state.view.slug : null));
         if (!profile) return null;
+        const completed = completedApprenticeshipForProfile(profile);
+        if (completed) return <div className="px-4 py-6"><CompletedApprenticeshipHandoff person={completed} /></div>;
         return <article className="w-full pb-6">
           {profile.photo && <div className="relative aspect-video w-full overflow-hidden"><MediaImage media={profile.photo} mediaSize="large" preferOriginalWhenRequestedSizeMissing fill sizes={state.presentation === "fullscreen" ? "(max-width: 1024px) 100vw, 1024px" : "(max-width: 640px) 100vw, 416px"} className="object-cover" /></div>}
           <div className="mx-auto max-w-lg px-4 sm:px-6">
             <h2 className="mt-6 text-2xl font-semibold text-brand-black">{profile.name}</h2>
-            <p className="mt-2 text-sm font-semibold text-rich-red">{profile.group === 'student-ministers' ? 'Student minister' : 'Apprentice'}</p>
-            <p className="mt-4 whitespace-pre-line leading-relaxed text-dark-grey">{profile.blurb}</p>
-            <div className="mt-6"><LauncherActionButton title="Give Now" animationDelay={0} onClick={() => { giving.selectGivingFund(profile.fundId); dispatch({ type: "push", view: { type: "giving" } }); }} /></div>
+            <p className="mt-2 text-sm font-semibold text-rich-red">{completedApprenticeshipForProfile(profile) ? 'Apprenticeship finished' : profile.group === 'student-ministers' ? 'Student minister' : 'Apprentice'}</p>
+            <p className="mt-4 whitespace-pre-line leading-relaxed text-dark-grey">{completedApprenticeshipForProfile(profile) ? 'Future support is given directly, outside Ev checkout.' : profile.blurb}</p>
+            <div className="mt-6"><LauncherActionButton title={completedApprenticeshipForProfile(profile) ? 'Support instructions' : 'Give Now'} animationDelay={0} onClick={() => { giving.selectGivingFund(profile.fundId); dispatch({ type: "push", view: { type: "giving" } }); }} /></div>
           </div>
         </article>;
       }

@@ -2,6 +2,8 @@
 
 import { exceedsBlinkPayPaymentLimit, blinkPayPaymentLimitMessage, BLINKPAY_MAX_PAYMENT_MINOR } from '@/lib/giving/blinkpay/limits'
 
+import { completedApprenticeshipForFund, parseCompletedApprenticeship } from '@/lib/giving/completed-apprenticeships'
+import { CompletedApprenticeshipHandoff } from './CompletedApprenticeshipHandoff'
 import dynamic from 'next/dynamic'
 import { CAMPAIGN_CHECKOUT_FUND_CODE, campaignGiftTotal, type CampaignCheckoutGift } from '@/lib/giving/campaign-checkout'
 import { nzGivingDate } from '@/lib/giving/stripe/dates'
@@ -169,6 +171,9 @@ export function GivingFlow({ funds, campaign, identity = { signedIn: false }, re
     initial.step = initial.missingIdentity.length ? `identity-${initial.missingIdentity[0]}` : 'payment-method'
     return initial
   })
+  const [blockedSupport, setBlockedSupport] = useState<ReturnType<typeof parseCompletedApprenticeship>>(null)
+  const [choosingAnotherFund, setChoosingAnotherFund] = useState(false)
+  const completedSupport = choosingAnotherFund && state.step === 'fund' ? undefined : blockedSupport ?? completedApprenticeshipForFund(state.answers.fund)
   const campaignActive = Boolean(campaign)
   const answerTrailSteps: GivingStep[] = campaign ? ['amount','frequency','fund',...state.history.filter(step => !identity.signedIn || !step.startsWith('identity-'))] : state.history
   const campaignConfigured = !campaign || funds.some(fund => fund.code === CAMPAIGN_CHECKOUT_FUND_CODE)
@@ -206,7 +211,6 @@ export function GivingFlow({ funds, campaign, identity = { signedIn: false }, re
   const flowRef = useRef<HTMLElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const scrollIntent = useRef<GivingScrollIntent | null>(null)
-  const leavingFlow = useRef(false)
   const editingName = useRef(false)
   const flowSubmissionKey = useRef<string | undefined>(undefined)
   const pollTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -435,6 +439,14 @@ export function GivingFlow({ funds, campaign, identity = { signedIn: false }, re
     try {
       const response = await fetch('/api/giving/checkouts/current/status', { cache: 'no-store', ...(campaignActive ? { headers: { 'x-ev-giving-submission-key': flowSubmissionKey.current! } } : {}), signal: operation.signal })
       if(!pollActive.current||!operationIsCurrent(operation))return
+      if (response.status === 409) {
+        const value = await response.json() as { supportFund?: unknown }
+        if (parseCompletedApprenticeship(value.supportFund)) {
+          setBlockedSupport(parseCompletedApprenticeship(value.supportFund))
+          setCheckout({ type: 'configuring' })
+          return
+        }
+      }
       if (!response.ok) {
         if (campaignActive && sessionStorage.getItem('ev-give-sunday-payment') === 'submitted') { setCheckout({type:'status',status:{state:'unknown',retryAllowed:false,kind:'one-off'},delayed:true}); return }
         await restoreDraft(); if (operationIsCurrent(operation)) setCheckout({ type: 'configuring' }); return
@@ -533,12 +545,14 @@ export function GivingFlow({ funds, campaign, identity = { signedIn: false }, re
       draftSaveAbort.current.abort()
       savingCompletedStep.current = false
       setSavingProgress(false)
-      if (!campaignActive && !leavingFlow.current) void fetch('/api/giving/drafts', { method: 'DELETE', keepalive: true })
+      // Explicit Close discards the draft. Remounts and navigation must preserve
+      // it for saved-entry restoration; the capability expires after 15 minutes.
     }
   }, [campaignActive, cancelAsyncWork])
 
   const next = () => { scrollIntent.current = 'forward'; setError(undefined); saveCompletedStep([{ type: 'next' }]) }
   const submit = async () => {
+    if (completedSupport) return
     if (paymentMode === 'blinkpay' && blinkPayAmountExceeded) { setError(blinkPayPaymentLimitMessage(blinkPayMaximumPaymentMinor)); return }
     if (!submissionVersion || submissionExpired || !turnstileToken || state.step !== 'review' || verifiedFingerprint.current !== answerFingerprint || !state.answers.amountMinor || !state.answers.fund || !state.answers.frequency) return
     const operation = currentOperation()
@@ -547,7 +561,6 @@ export function GivingFlow({ funds, campaign, identity = { signedIn: false }, re
     operation.signal.addEventListener('abort', abortSubmit, { once: true })
     const submitTimer = setTimeout(abortSubmit, GIVING_SUBMIT_TIMEOUT_MS)
     let rotateSubmissionKey = false
-    leavingFlow.current = true
     setCheckout({ type: 'submitting' });setError(undefined)
     try {
       draftSaveAbort.current.abort()
@@ -560,12 +573,16 @@ export function GivingFlow({ funds, campaign, identity = { signedIn: false }, re
         sessionStorage.setItem('ev-give-sunday-payment','submitted')
       }
       const response = await fetch(paymentMode === 'stripe' ? '/api/giving/card' : '/api/giving/checkouts', { method:'POST',headers:{'content-type':'application/json','x-ev-giving-request':'checkout-v1','x-ev-giving-version':submissionVersion},body:JSON.stringify({...(campaign ? {campaignGifts:campaign.gifts} : {}),submissionKey:flowSubmissionKey.current,amountMinor:state.answers.amountMinor,transactionFeeMinor:applicableTransactionFeeMinor,fundId:state.answers.fund.id,frequency:state.answers.frequency,firstPaymentDate:state.answers.frequency==='one-off'?null:state.answers.startDate,firstName:state.answers.firstName,lastName:state.answers.lastName,email:state.answers.email,turnstileToken}),signal:submitAbort.signal })
-      const value = await response.json() as { outcome?: unknown; retryAllowed?: unknown; gatewayRedirectUri?: unknown; restartRequired?: unknown; clientSecret?: unknown; publishableKey?: unknown; code?: unknown; error?: unknown }
+      const value = await response.json() as { outcome?: unknown; retryAllowed?: unknown; gatewayRedirectUri?: unknown; restartRequired?: unknown; clientSecret?: unknown; publishableKey?: unknown; code?: unknown; error?: unknown; supportFund?: unknown }
       rotateSubmissionKey = response.status >= 500 && value.retryAllowed === true
       if (!operationIsCurrent(operation)) return
       if (submitAbort.signal.aborted) throw new DOMException('Checkout timed out', 'TimeoutError')
+      if (response.status === 409 && parseCompletedApprenticeship(value.supportFund)) {
+        setBlockedSupport(parseCompletedApprenticeship(value.supportFund))
+        setCheckout({ type: 'configuring' })
+        return
+      }
       if (response.status === 422 && value.code === 'blinkpay-amount-limit') {
-        leavingFlow.current = false
         if (campaignActive) sessionStorage.setItem('ev-give-sunday-payment','pending')
         setCheckout({ type: 'configuring' })
         setError(typeof value.error === 'string' ? value.error : blinkPayPaymentLimitMessage(blinkPayMaximumPaymentMinor))
@@ -573,7 +590,6 @@ export function GivingFlow({ funds, campaign, identity = { signedIn: false }, re
         return
       }
       if (response.status === 403) {
-        leavingFlow.current = false
         if (campaignActive) sessionStorage.setItem('ev-give-sunday-payment','pending')
         setSubmissionExpired(true)
         setCheckout({ type: 'configuring' })
@@ -581,7 +597,6 @@ export function GivingFlow({ funds, campaign, identity = { signedIn: false }, re
         return
       }
       if (response.status === 409 && value.restartRequired === true) {
-        leavingFlow.current = false
         setSubmissionExpired(true)
         setCheckout({ type: 'configuring' })
         setError('This giving form has expired. Reload the page before trying again.')
@@ -596,7 +611,6 @@ export function GivingFlow({ funds, campaign, identity = { signedIn: false }, re
       }
       const redirect = response.ok ? safeGivingGatewayRedirect(value.gatewayRedirectUri,gatewayOrigins) : null
       if (!redirect) throw new Error('checkout unavailable')
-      leavingFlow.current = true
       window.location.assign(redirect)
     } catch {
       if (operationIsCurrent(operation)) { if (rotateSubmissionKey) flowSubmissionKey.current=submissionKey();verifiedFingerprint.current=null;setCheckout({ type: 'configuring' });setTurnstileToken('');setTurnstileReset((value)=>value+1);setError(paymentMode === 'stripe' ? 'We could not open secure card entry. Your gift details are saved; reload the page to check before trying again.' : 'We could not start secure bank authorisation. Your gift details are saved; please try again.') }
@@ -606,6 +620,7 @@ export function GivingFlow({ funds, campaign, identity = { signedIn: false }, re
     }
   }
   const prepareBankTransfer = useCallback(async () => {
+    if (completedSupport) return
     if (state.step !== 'review' || !state.answers.amountMinor || !state.answers.fund || !state.answers.frequency) return
     if (!submissionVersion || submissionExpired || !turnstileToken || verifiedFingerprint.current !== answerFingerprint) return
     const operation = currentOperation()
@@ -634,8 +649,13 @@ export function GivingFlow({ funds, campaign, identity = { signedIn: false }, re
         }),
         signal: submitAbort.signal,
       })
-      const value = await response.json() as Partial<GivingBankTransferPreparation> & { restartRequired?: unknown }
+      const value = await response.json() as Partial<GivingBankTransferPreparation> & { restartRequired?: unknown; supportFund?: unknown }
       if (!operationIsCurrent(operation)) return
+      if (response.status === 409 && parseCompletedApprenticeship(value.supportFund)) {
+        setBlockedSupport(parseCompletedApprenticeship(value.supportFund))
+        setCheckout({ type: 'configuring' })
+        return
+      }
       if (response.status === 409 && value.restartRequired === true) {
         setSubmissionExpired(true)
         setCheckout({ type: 'configuring' })
@@ -751,6 +771,15 @@ export function GivingFlow({ funds, campaign, identity = { signedIn: false }, re
     scrollIntent.current = 'edit'
     setError(undefined)
     dispatch({ type: 'edit', step, returnTo: state.step })
+  }
+
+  if (completedSupport && checkout.type === 'configuring') {
+    const chooseAnotherFund = directedFundId === null ? () => {
+      setBlockedSupport(null)
+      setChoosingAnotherFund(true)
+      dispatch({ type: 'edit', step: 'fund' })
+    } : undefined
+    return <div className="mx-auto max-w-lg px-4 py-6"><CompletedApprenticeshipHandoff person={completedSupport} onChooseAnother={chooseAnotherFund} /></div>
   }
 
   let content

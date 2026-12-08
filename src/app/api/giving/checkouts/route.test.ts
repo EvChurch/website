@@ -1,3 +1,4 @@
+import { CompletedApprenticeshipError } from '@/lib/giving/completed-apprenticeships'
 const campaignAccess = vi.hoisted(() => vi.fn(async () => ({allowed:false})))
 vi.mock('@/lib/giving/campaign-access-server', () => ({getCampaignGivingAccess:campaignAccess}))
 import { givingSubmissionVersion } from '@/lib/giving/submission-version'
@@ -23,6 +24,16 @@ describe('POST giving checkout',()=>{
       expect(deps.rateLimitStore.increment).not.toHaveBeenCalled()
       expect(deps.startCheckout).not.toHaveBeenCalled()
     }
+  })
+
+  it('directs a retired-fund submission to instructions before identity or payment work', async () => {
+    const deps = { ...dependencies(), requireFundOpen: vi.fn(async () => { throw new CompletedApprenticeshipError({ id: 5, name: 'Fictional former apprentice' }) }) }
+    const result = await handleGivingCheckoutPost(request({ ...body, fundId: 5 }), deps)
+    expect(result.status).toBe(409)
+    expect(await result.json()).toMatchObject({ supportFund: { id: 5, name: 'Fictional former apprentice' }, supportUrl: '/about?launcher=give&fundId=5' })
+    expect(deps.verifyTurnstile).not.toHaveBeenCalled()
+    expect(deps.rateLimitStore.increment).not.toHaveBeenCalled()
+    expect(deps.startCheckout).not.toHaveBeenCalled()
   })
 
   it('uses the current configured cap rather than a client value or the default', async () => {

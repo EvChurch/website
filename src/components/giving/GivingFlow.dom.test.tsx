@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { act } from 'react'
+import { StrictMode, act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -116,6 +116,59 @@ describe('GivingFlow', () => {
     trackGivingEvent.mockClear()
     loadGivingSubmissionVersion.mockReset().mockResolvedValue('V'.repeat(43))
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn(async () => undefined) } })
+  })
+
+  const retiredFund: PublicGivingFund = { ...funds[2], id: 5, name: 'Man Long Cheung', code: 'MANLONG', postApprenticeRelated: true, gender: 'male' }
+  it('opens a signed-out directed retired fund at the handoff with no payment controls', async () => {
+    givingContext.directedFundId = 5
+    await act(async () => root.render(<GivingFlow funds={[...funds, retiredFund]} gatewayOrigins={gatewayOrigins} turnstileSiteKey={siteKey} />))
+    expect(container.textContent).toContain('Support for the next chapter')
+    expect(container.textContent).toContain('during his apprenticeship')
+    expect(container.textContent).toContain('You can give directly to Man Long Cheung by bank transfer.')
+    expect(container.textContent).not.toContain('We don’t have bank details to share here just yet')
+    expect(container.querySelector('input')).toBeNull()
+    expect(button(container, 'Continue')).toBeUndefined()
+    expect(button(container, 'Pay by bank')).toBeUndefined()
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => ['/api/giving/card','/api/giving/checkouts','/api/giving/bank-transfer'].includes(String(url)))).toBe(false)
+  })
+
+  it('hands off a restored retired gift and keeps the amount until an active fund is explicitly chosen', async () => {
+    vi.mocked(fetch).mockImplementation(async (url, init) => String(url) === '/api/giving/drafts' && !init?.method
+      ? Response.json({answers:{amountMinor:3700,fundId:5,fundConfirmed:true,frequency:'one-off',startDate:null,firstName:'',lastName:'',email:''}})
+      : new Response(null,{status:204}))
+    await act(async () => root.render(<GivingFlow funds={[...funds, retiredFund]} gatewayOrigins={gatewayOrigins} turnstileSiteKey={siteKey} resumeRequested />))
+    expect(container.textContent).toContain('Support for the next chapter')
+    await act(async () => button(container, 'Choose another fund')!.click())
+    expect(container.textContent).toContain('What fund should this be for?')
+    expect(container.textContent).toContain('$37')
+    expect(container.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toContain('apprenticeship finished')
+    await act(async () => button(container, 'Back')!.click())
+    await act(async () => button(container, 'General')!.click())
+    expect(container.textContent).not.toContain('Support for the next chapter')
+    expect(container.textContent).toContain('$37')
+  })
+
+  it('preserves and hands off a saved retired gift during a StrictMode remount', async () => {
+    let discarded = false
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (String(url) === '/api/giving/drafts' && init?.method === 'DELETE') discarded = true
+      return String(url) === '/api/giving/drafts' && !init?.method
+        ? discarded ? new Response(null,{status:404}) : Response.json({answers:{amountMinor:3700,fundId:5,fundConfirmed:true,frequency:'one-off',startDate:null,firstName:'',lastName:'',email:''}})
+        : new Response(null,{status:204})
+    })
+    await act(async () => root.render(<StrictMode><GivingFlow funds={[...funds, retiredFund]} gatewayOrigins={gatewayOrigins} turnstileSiteKey={siteKey} resumeRequested /></StrictMode>))
+    expect(discarded).toBe(false)
+    expect(container.textContent).toContain('Support for the next chapter')
+  })
+
+  it('hands off a server-blocked unpaid card resume', async () => {
+    window.history.replaceState(null, '', '/give?giving=return')
+    vi.mocked(fetch).mockImplementation(async url => String(url).includes('/status')
+      ? Response.json({supportFund:{id:5,name:'Fictional former apprentice',gender:'female'}},{status:409}) : new Response(null,{status:204}))
+    await act(async () => root.render(<GivingFlow funds={[...funds, retiredFund]} gatewayOrigins={gatewayOrigins} turnstileSiteKey={siteKey} resumeRequested />))
+    expect(container.textContent).toContain('Support for the next chapter')
+    expect(container.textContent).toContain('completed her apprenticeship')
+    expect(container.querySelector('[data-stripe]')).toBeNull()
   })
 
   it('enters the existing post-fund flow with multiple campaign gifts, retaining fees, security and the submission boundary', async () => {

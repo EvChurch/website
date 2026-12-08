@@ -1,3 +1,4 @@
+import { completedApprenticeshipForProfile } from '@/lib/giving/completed-apprenticeships'
 import { MediaImage } from '@/components/media/MediaImage'
 import { getCachedPublicSupportProfiles } from '@/lib/giving/support-profiles'
 
@@ -12,10 +13,10 @@ export async function SupportProfilesBlockComponent({ id, group, heading, descri
           {profile.photo && <div className="relative aspect-[4/5]"><MediaImage media={profile.photo} mediaSize="medium" preferOriginalWhenRequestedSizeMissing fill sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw" className="object-cover" /></div>}
           <div className="flex flex-1 flex-col p-7">
             <h3 className="text-h4 text-brand-black">{profile.name}</h3>
-            <p className="mt-2 text-sm font-semibold text-rich-red">{profile.group === 'student-ministers' ? 'Student minister' : 'Apprentice'}</p>
-            <p className="mt-4 text-[0.9375rem] leading-relaxed text-dark-grey">{profile.blurb}</p>
+            <p className="mt-2 text-sm font-semibold text-rich-red">{completedApprenticeshipForProfile(profile) ? 'Apprenticeship finished' : profile.group === 'student-ministers' ? 'Student minister' : 'Apprentice'}</p>
+            <p className="mt-4 text-[0.9375rem] leading-relaxed text-dark-grey">{completedApprenticeshipForProfile(profile) ? 'Future support is given directly, outside Ev checkout.' : profile.blurb}</p>
             <a href={`mailto:${profile.email}`} className="mt-5 text-xs text-rich-red hover:underline">{profile.email}</a>
-            {profile.fundId !== null && <a href={`?launcher=give&fund=${encodeURIComponent(profile.slug)}`} className="mt-2 self-start text-xs text-rich-red hover:underline">Give</a>}
+            {profile.fundId !== null && <a href={`?launcher=give&fund=${encodeURIComponent(profile.slug)}`} className="mt-2 self-start text-xs text-rich-red hover:underline">{completedApprenticeshipForProfile(profile) ? 'Support instructions' : 'Give'}</a>}
           </div>
         </article>)}
       </div>

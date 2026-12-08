@@ -1,3 +1,4 @@
+import { CompletedApprenticeshipError, apprenticeshipSupportHref } from '@/lib/giving/completed-apprenticeships'
 import type { Pool } from 'pg'
 import { NextRequest, NextResponse } from 'next/server'
 
@@ -29,6 +30,6 @@ export async function readGivingCheckoutStatus(pool:Pool,token:string,expectedSu
 }
 
 export async function handleGivingStatusGet(request:NextRequest,context:{params:Promise<{token:string}>},dependencies:GivingStatusDependencies={read:defaultRead}){
-  try{const{token}=await context.params;if(token!=='current')return json({error:'Status unavailable'},404);const capability=request.cookies.get('__Host-ev_giving_checkout')?.value;if(!capability)return json({error:'Status unavailable'},404);const expected=request.headers.get('x-ev-giving-submission-key');if(expected!==null&&!isGivingCapabilityToken(expected))return json({error:'Status unavailable'},404);const status=parseGivingCheckoutStatus(await (expected ? dependencies.read(capability,expected) : dependencies.read(capability)));const output=json(status,200);if(['verified','cancelled','rejected','expired'].includes(status.state))output.cookies.set('__Host-ev_giving_checkout','',{httpOnly:true,secure:true,sameSite:'strict',path:'/',maxAge:0});return output}catch{return json({error:'Status unavailable'},404)}
+  try{const{token}=await context.params;if(token!=='current')return json({error:'Status unavailable'},404);const capability=request.cookies.get('__Host-ev_giving_checkout')?.value;if(!capability)return json({error:'Status unavailable'},404);const expected=request.headers.get('x-ev-giving-submission-key');if(expected!==null&&!isGivingCapabilityToken(expected))return json({error:'Status unavailable'},404);const status=parseGivingCheckoutStatus(await (expected ? dependencies.read(capability,expected) : dependencies.read(capability)));const output=json(status,200);if(['verified','cancelled','rejected','expired'].includes(status.state))output.cookies.set('__Host-ev_giving_checkout','',{httpOnly:true,secure:true,sameSite:'strict',path:'/',maxAge:0});return output}catch(error){if(error instanceof CompletedApprenticeshipError)return json({error:'Apprenticeship giving has finished',supportFund:error.person,supportUrl:apprenticeshipSupportHref(error.person)},409);return json({error:'Status unavailable'},404)}
 }
 export async function GET(request:NextRequest,context:{params:Promise<{token:string}>}){return handleGivingStatusGet(request,context)}
