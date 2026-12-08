@@ -21,6 +21,8 @@ import { randomBytes } from 'node:crypto'
 import { Pool } from 'pg'
 import { beforeAll, beforeEach, afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import { GIVING_PILOT_UP_SQL } from '@/migrations/20260815_170000_giving_pilot'
+import { POST_APPRENTICE_GIVING_FUNDS_UP_SQL } from '@/migrations/20261209_010000_post_apprentice_giving_funds'
+import { GIVING_FUND_GENDER_UP_SQL } from '@/migrations/20261209_020000_giving_fund_gender'
 import { GIVING_CHECKOUT_ORCHESTRATION_UP_SQL } from '@/migrations/20260815_230000_giving_checkout_orchestration'
 import { GIVING_BANK_CODE_UP_SQL } from '@/migrations/20260817_010000_giving_bank_code'
 import { GIVING_EMAIL_DELIVERIES_UP_SQL } from '@/migrations/20260822_010000_giving_email_deliveries'
@@ -64,6 +66,8 @@ describe.skipIf(!url)('Stripe giving against disposable PostgreSQL',()=>{
     await pool.query(STRIPE_GIVING_UP_SQL)
     await pool.query(GIVING_FINANCIAL_CONTROLS_UP_SQL)
     await pool.query(GIVING_CAMPAIGN_ALLOCATIONS_UP_SQL)
+    await pool.query(POST_APPRENTICE_GIVING_FUNDS_UP_SQL)
+    await pool.query(GIVING_FUND_GENDER_UP_SQL)
     vi.resetAllMocks()
     api.refunds.list.mockReturnValue([])
   })

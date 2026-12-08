@@ -1,3 +1,5 @@
+import { requireGivingFundOpen } from '@/lib/giving/fund-admission'
+import { CompletedApprenticeshipError, apprenticeshipSupportHref } from '@/lib/giving/completed-apprenticeships'
 import { campaignGivingEnabled } from '@/lib/giving/campaign-enabled'
 import { NextRequest, NextResponse } from 'next/server'
 
@@ -20,6 +22,7 @@ export const dynamic = 'force-dynamic'
 const TURNSTILE_ACTION = 'giving-checkout'
 
 export interface GivingBankTransferRouteDependencies {
+  requireFundOpen?(fundId: number): Promise<void>
   rateLimitStore: GivingRateLimitStore
   verifyTurnstile(input: { token: string; remoteIp: string; expectedHostname: string | null; expectedAction: string }): Promise<void>
   memberSubject?(request: NextRequest): Promise<string | null>
@@ -66,6 +69,7 @@ async function defaultPrepare(submission: GivingCheckoutSubmission) {
 }
 
 const defaults: GivingBankTransferRouteDependencies = {
+  requireFundOpen: requireGivingFundOpen,
   rateLimitStore: {
     async increment(input) {
       const payload = await getPayloadClient()
@@ -83,6 +87,7 @@ export async function handleGivingBankTransferPost(request: NextRequest, depende
     if (!isGivingJson(request)) return response({ error: 'Giving unavailable' }, 415)
     requireCurrentGivingSubmission(request.headers)
     const submission = validateGivingCheckoutSubmission(await boundedGivingJson(request))
+    await dependencies.requireFundOpen?.(submission.fundId)
     if (submission.campaignGifts && !campaignGivingEnabled()) return response({error:'Campaign giving unavailable'},403)
     if (submission.transactionFeeMinor !== 0) throw new GivingCheckoutError('invalid')
     const address = trustedGivingClientAddress(request.headers)
@@ -98,6 +103,7 @@ export async function handleGivingBankTransferPost(request: NextRequest, depende
     const { checkoutId: _checkoutId, emailDeliveryId: _emailDeliveryId, ...details } = prepared
     return response(details, 200)
   } catch (error) {
+    if (error instanceof CompletedApprenticeshipError) return response({ error: 'Apprenticeship giving has finished', supportFund: error.person, supportUrl: apprenticeshipSupportHref(error.person) }, 409)
     if (error instanceof GivingSubmissionAdmissionError) return response(error.reason === 'restart'
       ? { error: 'Giving form expired', restartRequired: true }
       : { error: 'Giving temporarily unavailable' }, error.reason === 'restart' ? 409 : 503)

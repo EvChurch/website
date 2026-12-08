@@ -1,5 +1,5 @@
 import { unstable_cache } from 'next/cache'
-import type { Payload } from 'payload'
+import type { Payload, Where } from 'payload'
 import { CACHE_TAGS } from '@/lib/cache-tags'
 import type { PublicGivingFund } from './contracts'
 
@@ -15,13 +15,15 @@ function missingColumn(error: unknown, column: string) {
 
 export async function getActiveGivingFunds(payload?: Payload): Promise<PublicGivingFund[]> {
   const client = payload ?? await (await import('@/lib/payload')).getPayloadClient()
+  // Retired entries stay resolvable for instructions, including after deactivation.
+  const where: Where = { or: [{ active: { equals: true } }, { postApprenticeRelated: { equals: true } }] }
   const query = {
-    collection: 'giving-funds' as const, where: { active: { equals: true } }, sort: 'sortOrder', depth: 0, limit: 100,
+    collection: 'giving-funds' as const, where, sort: 'sortOrder', depth: 0, limit: 100,
   }
   try {
     const result = await client.find({
       ...query,
-      select: { name: true, code: true, sortOrder: true, isDefault: true, apprenticeRelated: true, studentMinisterRelated: true },
+      select: { name: true, code: true, sortOrder: true, isDefault: true, apprenticeRelated: true, studentMinisterRelated: true, postApprenticeRelated: true, gender: true },
     })
     return result.docs as PublicGivingFund[]
   } catch (error) {
@@ -29,7 +31,7 @@ export async function getActiveGivingFunds(payload?: Payload): Promise<PublicGiv
       try {
         const result = await client.find({
           ...query,
-          select: { name: true, code: true, sortOrder: true, isDefault: true, apprenticeRelated: true },
+          select: { name: true, code: true, sortOrder: true, isDefault: true, apprenticeRelated: true, postApprenticeRelated: true, gender: true },
         })
         return result.docs.map((fund) => ({ ...fund, studentMinisterRelated: false })) as PublicGivingFund[]
       } catch (fallbackError) {
@@ -38,10 +40,10 @@ export async function getActiveGivingFunds(payload?: Payload): Promise<PublicGiv
     } else if (!missingColumn(error, 'apprentice_related')) throw error
     const result = await client.find({
       ...query,
-      select: { name: true, code: true, sortOrder: true, isDefault: true },
+      select: { name: true, code: true, sortOrder: true, isDefault: true, postApprenticeRelated: true, gender: true },
     })
     return result.docs.map((fund) => ({ ...fund, apprenticeRelated: false, studentMinisterRelated: false })) as PublicGivingFund[]
   }
 }
 
-export const getCachedActiveGivingFunds = unstable_cache(() => getActiveGivingFunds(), ['active-giving-funds-v2'], { tags: [CACHE_TAGS.givingFunds], revalidate: 300 })
+export const getCachedActiveGivingFunds = unstable_cache(() => getActiveGivingFunds(), ['active-giving-funds-v5'], { tags: [CACHE_TAGS.givingFunds], revalidate: 300 })

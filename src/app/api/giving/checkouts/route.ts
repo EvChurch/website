@@ -1,3 +1,5 @@
+import { requireGivingFundOpen } from '@/lib/giving/fund-admission'
+import { CompletedApprenticeshipError, apprenticeshipSupportHref } from '@/lib/giving/completed-apprenticeships'
 import { campaignGivingEnabled } from '@/lib/giving/campaign-enabled'
 import { exceedsBlinkPayPaymentLimit, blinkPayPaymentLimitMessage, BLINKPAY_MAX_PAYMENT_MINOR } from '@/lib/giving/blinkpay/limits'
 import { NextRequest, NextResponse } from 'next/server'
@@ -32,6 +34,7 @@ export function configuredGivingCheckoutAuthority(config: ReturnType<typeof load
   }
 }
 export interface GivingCheckoutRouteDependencies {
+  requireFundOpen?(fundId: number): Promise<void>
   paymentProvider?: 'blinkpay' | 'stripe'
   maximumPaymentMinor?(): Promise<number>
   authority(request: NextRequest): Promise<Authority>
@@ -104,6 +107,7 @@ async function defaultStart(authority: GivingContext, submission: GivingCheckout
 }
 
 export const givingCheckoutRouteDefaults: GivingCheckoutRouteDependencies = {
+  requireFundOpen: requireGivingFundOpen,
   authority: defaultAuthority,
   maximumPaymentMinor: () => getGivingBlinkPayMaximumPaymentMinor(),
   async transactionFeeMinor() {
@@ -122,8 +126,6 @@ export const givingCheckoutRouteDefaults: GivingCheckoutRouteDependencies = {
 
 export async function handleGivingCheckoutPost(request: NextRequest, dependencies: GivingCheckoutRouteDependencies = givingCheckoutRouteDefaults) {
   try {
-    const authority = await dependencies.authority(request)
-    if (!authority) return response({ error: 'Giving unavailable' }, 404)
     if (!trustedGivingMutation(request, GIVING_REQUEST_MARKERS.checkout)) {
       console.warn({ event: 'giving_checkout_denied', reason: 'request-boundary' })
       return response({ error: 'Giving unavailable' }, 403)
@@ -131,6 +133,9 @@ export async function handleGivingCheckoutPost(request: NextRequest, dependencie
     if (!isGivingJson(request)) return response({ error: 'Giving unavailable' }, 415)
     requireCurrentGivingSubmission(request.headers)
     const submission = validateGivingCheckoutSubmission(await boundedGivingJson(request))
+    await dependencies.requireFundOpen?.(submission.fundId)
+    const authority = await dependencies.authority(request)
+    if (!authority) return response({ error: 'Giving unavailable' }, 404)
     if (submission.campaignGifts && !campaignGivingEnabled()) {
       console.warn({ event: 'giving_checkout_denied', reason: 'campaign-disabled' })
       return response({ error: 'Campaign giving unavailable' }, 403)
@@ -163,6 +168,7 @@ export async function handleGivingCheckoutPost(request: NextRequest, dependencie
     }
     return output
   } catch (error) {
+    if (error instanceof CompletedApprenticeshipError) return response({ error: 'Apprenticeship giving has finished', supportFund: error.person, supportUrl: apprenticeshipSupportHref(error.person) }, 409)
     if (error instanceof GivingSubmissionAdmissionError) return response(error.reason === 'restart'
       ? { error: 'Giving form expired', restartRequired: true }
       : { error: 'Giving temporarily unavailable' }, error.reason === 'restart' ? 409 : 503)

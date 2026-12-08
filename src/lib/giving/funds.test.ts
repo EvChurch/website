@@ -17,8 +17,8 @@ describe('giving funds', () => {
     await expect(getActiveGivingFunds({ find } as never)).resolves.toEqual([{ id: 1, name: 'General', code: 'GEN', sortOrder: 0, isDefault: true, apprenticeRelated: false }])
     expect(find).toHaveBeenCalledWith(expect.objectContaining({
       collection: 'giving-funds',
-      where: { active: { equals: true } },
-      select: { name: true, code: true, sortOrder: true, isDefault: true, apprenticeRelated: true, studentMinisterRelated: true },
+      where: { or: [{ active: { equals: true } }, { postApprenticeRelated: { equals: true } }] },
+      select: { name: true, code: true, sortOrder: true, isDefault: true, apprenticeRelated: true, studentMinisterRelated: true, postApprenticeRelated: true, gender: true },
     }))
   })
 
@@ -34,7 +34,7 @@ describe('giving funds', () => {
       { id: 1, name: 'General', code: 'GEN', sortOrder: 0, isDefault: true, apprenticeRelated: false, studentMinisterRelated: false },
     ])
     expect(find).toHaveBeenNthCalledWith(2, expect.objectContaining({
-      select: { name: true, code: true, sortOrder: true, isDefault: true },
+      select: { name: true, code: true, sortOrder: true, isDefault: true, postApprenticeRelated: true, gender: true },
     }))
   })
 
@@ -44,7 +44,7 @@ describe('giving funds', () => {
     const find = vi.fn().mockRejectedValueOnce(missing).mockResolvedValueOnce({ docs: [apprentice] })
     await expect(getActiveGivingFunds({ find } as never)).resolves.toEqual([{ ...apprentice, studentMinisterRelated: false }])
     expect(find).toHaveBeenNthCalledWith(2, expect.objectContaining({
-      select: { name: true, code: true, sortOrder: true, isDefault: true, apprenticeRelated: true },
+      select: { name: true, code: true, sortOrder: true, isDefault: true, apprenticeRelated: true, postApprenticeRelated: true, gender: true },
     }))
   })
 

@@ -54,3 +54,13 @@ Use the administrator export with `format=manual-allocations` and the same `from
 Every row is **unverified**, even after the donor selects **I’ve set this up**. Match the actual bank deposit before recording income in finance. The transfer total repeats for each allocation: count it once per checkout, and use the allocation amounts as its breakdown. These records do not enter the confirmed payment export or campaign totals.
 
 The deployment environment variable `GIVING_BLINKPAY_MAX_PAYMENT_MINOR` controls the BlinkPay maximum payment total in NZD cents, including the transaction fee. It defaults to `1000000` ($10,000); for example, `2000000` sets a $20,000 total cap. Confirm an increased merchant cap with BlinkPay before raising it, then redeploy the website with the updated variable. Changes apply to new checkouts; existing arrangements retain their agreed payment details.
+
+## Post-apprentice support
+
+In **Giving → Funds**, open the person's existing fund and select **Post-apprentice-related** when their apprenticeship has finished. This blocks new Ev checkout for that fund and sends donors to direct support instructions. Choose another active default first if this is the default fund.
+
+The same record shows **Bank account name** and **Bank account number**. Enter the direct-support destination and save. Only approve **Bank details approved for publication** after Tatai confirms those exact details, then save again. Changing either account field clears approval. Missing or unapproved details are omitted from the handoff; Ev checkout remains blocked.
+
+These transfers are outside Ev checkout. Existing gifts and recurring arrangements stay with Finance for separate review; changing these fields does not move or reallocate money.
+
+Set **Gender** on the Giving Fund for an individual: **Male (he/him)** or **Female (she/her)**. Support messages use **his** or **her** accordingly. Leave **Not specified (they/them)** for neutral wording or funds that do not support an individual. The gender also appears as a column in the Giving Funds list.

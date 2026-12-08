@@ -31,6 +31,6 @@ describe('support profiles', () => {
     expect(profiles[0]).toMatchObject({ name: 'Liz Halliday', fundId: 12, fundName: 'Liz ministry support' })
     expect(profiles[1]).toMatchObject({ name: 'Henry Huang', fundId: null })
     expect(find).toHaveBeenCalledWith(expect.objectContaining({ collection: 'support-profiles', where: { published: { equals: true } }, depth: 1 }))
-    expect(find).toHaveBeenCalledWith(expect.objectContaining({ collection: 'giving-funds', where: { active: { equals: true } }, depth: 0, select: { name: true, supportProfile: true } }))
+    expect(find).toHaveBeenCalledWith(expect.objectContaining({ collection: 'giving-funds', where: { or: [{ active: { equals: true } }, { postApprenticeRelated: { equals: true } }] }, depth: 0, select: { name: true, supportProfile: true, postApprenticeRelated: true, gender: true } }))
   })
 })

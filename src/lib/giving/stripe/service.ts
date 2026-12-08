@@ -1,3 +1,4 @@
+import { CompletedApprenticeshipError, requireOpenGivingFund } from '../completed-apprenticeships'
 import { recordStripeRefunds } from './refunds'
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
@@ -172,6 +173,9 @@ export async function reconcileStripeCheckout(pool: Pool, checkoutId: number, se
     // only when Stripe confirms that no payment attempt exists.
     if (row.frequency==='one-off' && !['completed','failed'].includes(row.status) && session.mode==='payment' && session.status==='open' && session.payment_status==='unpaid' && session.payment_intent===null && row.client_secret) {
       if(session.amount_total!==Number(row.amount_minor)+Number(row.transaction_fee_minor))throw new Error('Stripe total mismatch')
+      const currentFund = (await db.query<{ id: number; name: string; gender: import('../contracts').GivingFundGender | null; postApprenticeRelated: boolean }>('SELECT id,name,gender,post_apprentice_related AS "postApprenticeRelated" FROM giving_funds WHERE id=$1', [row.fund_id])).rows[0]
+      if (!currentFund) throw new Error('Giving fund unavailable')
+      requireOpenGivingFund(currentFund)
       const cardCheckout={clientSecret:row.client_secret,publishableKey:loadStripeGivingConfig(row.environment).publishableKey}
       await db.query('COMMIT')
       return cardCheckout
@@ -331,7 +335,7 @@ export async function stripeGivingStatus(pool: Pool, token: string): Promise<Giv
   if (!checkout || (await pool.query('SELECT 1 FROM giving_stripe_sessions WHERE checkout_id=$1',[checkout.id])).rowCount !== 1) return null
   let cardCheckout: GivingCheckoutStatus['cardCheckout']
   if (checkout.status !== 'completed' && checkout.status !== 'failed') {
-    try { cardCheckout=await reconcileStripeCheckout(pool,checkout.id) } catch { /* leave unresolved rather than infer success */ }
+    try { cardCheckout=await reconcileStripeCheckout(pool,checkout.id) } catch (error) { if (error instanceof CompletedApprenticeshipError) throw error /* leave uncertain payments unresolved */ }
     checkout = (await repository.get(checkout.id))!
   }
   return {state:checkout.status==='completed'?'verified':checkout.status==='failed'?'expired':'processing',retryAllowed:checkout.status==='failed',kind:checkout.frequency==='one-off'?'one-off':'recurring',firstName:checkout.giverFirstName,...(cardCheckout?{cardCheckout}:{}),
