@@ -1,14 +1,14 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Pool } from 'pg'
-import { giverCampus, readCampusReceipts } from './campus-receipts'
+import { giverCampus, readCampusProgress, readCampusReceipts } from './campus-receipts'
 import { RockAPIError, rockFetch } from '@/lib/rock-api'
 
 vi.mock('@/lib/rock-api', async importOriginal => ({ ...await importOriginal<typeof import('@/lib/rock-api')>(), rockFetch: vi.fn() }))
 beforeEach(() => { vi.mocked(rockFetch).mockReset() })
 const rows = [
-  { alias_id: '10', opportunity_id: 'plant', amount_minor: '1200' },
-  { alias_id: '10', opportunity_id: 'build', amount_minor: '800' },
-  { alias_id: '11', opportunity_id: 'plant', amount_minor: '2000' },
+  { contributor_id: 'rock:10', alias_id: '10', opportunity_id: 'plant', amount_minor: '1200' },
+  { contributor_id: 'rock:10', alias_id: '10', opportunity_id: 'build', amount_minor: '800' },
+  { contributor_id: 'rock:11', alias_id: '11', opportunity_id: 'plant', amount_minor: '2000' },
   { alias_id: null, opportunity_id: 'greatest-need', amount_minor: '500' },
 ]
 function database() { return { query: vi.fn().mockResolvedValue({ rows }) } satisfies Pick<Pool, 'query'> }
@@ -42,4 +42,13 @@ it('treats absent people as Unknown but retries upstream failures', async () => 
   await expect(giverCampus(900003)).rejects.toThrow()
   vi.mocked(rockFetch).mockResolvedValueOnce({ Id: 3, PrimaryCampusId: 3 })
   expect(await giverCampus(900003)).toBe('central')
+})
+
+it('counts each contributor once across funds and repeat gifts, following the campus filter', async () => {
+  const resolve = async (id: number) => id === 10 ? 'north' as const : 'central' as const
+  expect((await readCampusProgress(database(), 'all', resolve)).contributorCount).toBe(2)
+  expect((await readCampusProgress(database(), 'north', resolve)).contributorCount).toBe(1)
+  expect((await readCampusProgress(database(), 'central', resolve)).contributorCount).toBe(1)
+  expect((await readCampusProgress(database(), 'unichurch', resolve)).contributorCount).toBe(0)
+  expect((await readCampusProgress(database(), 'unknown', resolve)).contributorCount).toBe(0)
 })

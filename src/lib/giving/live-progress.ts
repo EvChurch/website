@@ -29,11 +29,13 @@ export function liveOverage(receipts: CampaignReceipts) {
 }
 export interface LiveProgress {
   campus: LiveCampus
+  contributorCount: number
   receipts: CampaignReceipts
   updatedAt: string
 }
 export function parseLiveProgress(value: unknown, campus: LiveCampus): LiveProgress {
   if (!value || typeof value !== 'object' || !('campus' in value) || value.campus !== campus ||
     !('updatedAt' in value) || typeof value.updatedAt !== 'string' || !Number.isFinite(Date.parse(value.updatedAt)) || !('receipts' in value)) throw new Error('Invalid live totals')
-  return { campus, receipts: parseCampaignReceipts(value.receipts), updatedAt: value.updatedAt }
+  if (!('contributorCount' in value) || typeof value.contributorCount !== 'number' || !Number.isSafeInteger(value.contributorCount) || value.contributorCount < 0) throw new Error('Invalid contributor count')
+  return { campus, contributorCount: value.contributorCount, receipts: parseCampaignReceipts(value.receipts), updatedAt: value.updatedAt }
 }
