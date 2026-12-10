@@ -3,10 +3,10 @@ import { handleLiveProgress } from './route'
 
 const receipts = { plant: 100, train: 200, grow: 300, build: 400, 'greatest-need': 500 }
 it('returns only aggregates and the selected campus', async () => {
-  const load = vi.fn(async () => receipts)
+  const load = vi.fn(async () => ({ receipts, contributorCount: 12 }))
   const response = await handleLiveProgress(new Request('https://www.ev.church/api/giving/campaign-progress/live?campus=north'), load)
   expect(load).toHaveBeenCalledWith('north')
-  expect(await response.json()).toEqual({ receipts, campus: 'north', updatedAt: expect.any(String) })
+  expect(await response.json()).toEqual({ receipts, contributorCount: 12, campus: 'north', updatedAt: expect.any(String) })
   expect(response.headers.get('cache-control')).toBe('no-store')
 })
 it('rejects invalid filters before accessing the ledger', async () => {

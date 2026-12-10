@@ -8,13 +8,13 @@ import { GivingLiveTracker } from './GivingLiveTracker'
 it('refreshes, filters campuses, and keeps Greatest Need separate while keeping the fixed target', async () => {
   vi.useFakeTimers()
   const receipts = { plant: 7_500_000, train: 0, grow: 0, build: 0, 'greatest-need': 1_000_000 }
-  const fetchMock = vi.fn(async (url: string) => Response.json({ campus: new URL(url, 'https://www.ev.church').searchParams.get('campus'), receipts, updatedAt: new Date().toISOString() }))
+  const fetchMock = vi.fn(async (url: string) => Response.json({ campus: new URL(url, 'https://www.ev.church').searchParams.get('campus'), receipts, contributorCount: url.includes('campus=north') ? 1 : 42, updatedAt: new Date().toISOString() }))
   vi.stubGlobal('fetch', fetchMock)
   const container = document.createElement('div'); document.body.append(container)
   const root = createRoot(container)
   try {
     await act(async () => root.render(<GivingLiveTracker />))
-    expect(container.textContent).not.toContain('Towards our')
+    expect(container.querySelector('[data-contributor-count]')?.textContent).toContain('42 people have contributed')
     expect(container.textContent).toContain('of $475K')
     expect(container.textContent).toContain('+$25,000 above category targets')
     expect(container.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('$60,000 given, 13% of $475,000 target')
@@ -56,6 +56,7 @@ it('refreshes, filters campuses, and keeps Greatest Need separate while keeping 
     const select = container.querySelector('select')!
     await act(async () => { select.value = 'north'; select.dispatchEvent(new Event('change', { bubbles: true })) })
     expect(fetchMock.mock.calls.at(-1)?.[0]).toContain('campus=north')
+    expect(container.querySelector('[data-contributor-count]')?.textContent).toContain('1 person has contributed')
     fetchMock.mockRejectedValueOnce(new Error('Offline'))
     await act(async () => { await vi.advanceTimersByTimeAsync(5_000) })
     expect(container.textContent).toContain('Update failed')

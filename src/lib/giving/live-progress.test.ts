@@ -12,7 +12,11 @@ it('keeps Greatest Need separate and excludes category overages from target prog
   expect(liveTotal(receipts) + liveOverage(receipts)).toBe(8_500_001)
 })
 it('rejects mismatched campus responses and invalid receipt values', () => {
-  const data = { campus: 'north', updatedAt: new Date().toISOString(), receipts: { plant: 0, train: 0, grow: 0, build: 0, 'greatest-need': 0 } }
+  const data = { campus: 'north', contributorCount: 2, updatedAt: new Date().toISOString(), receipts: { plant: 0, train: 0, grow: 0, build: 0, 'greatest-need': 0 } }
   expect(() => parseLiveProgress(data, 'central')).toThrow()
   expect(() => parseLiveProgress({ ...data, receipts: { ...data.receipts, plant: -1 } }, 'north')).toThrow()
+})
+
+it.each([-1, 1.5, NaN, undefined, '2'])('rejects invalid contributor counts: %s', contributorCount => {
+  expect(() => parseLiveProgress({ campus: 'all', contributorCount, updatedAt: new Date().toISOString(), receipts: {} }, 'all')).toThrow('Invalid contributor count')
 })

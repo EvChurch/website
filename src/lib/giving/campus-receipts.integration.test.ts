@@ -1,6 +1,6 @@
 import { Pool } from 'pg'
 import { expect, it } from 'vitest'
-import { readCampusReceipts } from './campus-receipts'
+import { readCampusProgress } from './campus-receipts'
 
 const url = process.env.GIVING_STRIPE_TEST_DATABASE_URL
 it.skipIf(!url)('campus groups partition exactly the eligible campaign allocations in PostgreSQL', async () => {
@@ -25,14 +25,21 @@ it.skipIf(!url)('campus groups partition exactly the eligible campaign allocatio
       UPDATE giving_gifts SET amount_minor=500 WHERE checkout_id=8;
       UPDATE giving_checkouts SET fund_code='OTHER' WHERE id=9;
     `)
+    await client.query(`
+      INSERT INTO giving_checkouts VALUES (10,1,'production','production',false,'completed','verified','one-off','GIVESUNDAY26',1000);
+      INSERT INTO giving_checkout_allocations VALUES (10,'plant',600),(10,'build',400);
+      INSERT INTO giving_gifts VALUES (10,'production','production',false,'settled',1000);
+    `)
     const resolve = async (alias: number) => alias === 10 ? 'north' as const : 'central' as const
-    const all = await readCampusReceipts(client, 'all', resolve)
-    expect(all.plant).toBe(3000)
+    const all = await readCampusProgress(client, 'all', resolve)
+    expect(all.receipts.plant).toBe(3600)
+    expect(all.contributorCount).toBe(2)
     const parts = []
     for (const campus of ['north', 'central', 'unichurch', 'unknown'] as const) {
-      parts.push(await readCampusReceipts(client, campus, resolve))
+      parts.push(await readCampusProgress(client, campus, resolve))
     }
-    expect(parts.map(item => item.plant)).toEqual([1000, 1000, 0, 1000])
-    expect(parts.reduce((sum, item) => sum + (item.plant ?? 0), 0)).toBe(all.plant)
+    expect(parts.map(item => item.receipts.plant)).toEqual([1600, 1000, 0, 1000])
+    expect(parts.reduce((sum, item) => sum + (item.receipts.plant ?? 0), 0)).toBe(all.receipts.plant)
+    expect(parts.map(item => item.contributorCount)).toEqual([1, 1, 0, 0])
   } finally { client.release(); await pool.end() }
 })

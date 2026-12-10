@@ -104,6 +104,10 @@ export function GivingLiveTracker() {
     <h2 className="text-center text-[15px] font-medium text-white/65">Given so far</h2>
     <p className="text-center text-[44px] font-bold tracking-[-.045em] tabular-nums">{total === null ? '—' : money(total)}</p>
     {overage > 0 && <p className="text-center text-sm tabular-nums text-white/65">+{money(overage)} above category targets</p>}
+    <p className="mt-2 text-center text-sm text-white/65" data-contributor-count>
+      <span className="font-semibold tabular-nums text-warm-white">{current ? current.contributorCount.toLocaleString('en-NZ') : '—'}</span>{' '}
+      {current?.contributorCount === 1 ? 'person has' : 'people have'} contributed
+    </p>
     <dl className="mt-6" aria-label="Giving by fund">
       {LIVE_FUNDS.map(({ key, label, color }) => {
         const amount = displayed?.[key] ?? null
