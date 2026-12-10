@@ -3,7 +3,9 @@ import { MediaImage } from '@/components/media/MediaImage'
 import { getCachedPublicSupportProfiles } from '@/lib/giving/support-profiles'
 
 export async function SupportProfilesBlockComponent({ id, group, heading, description }: { id?: string; group?: 'apprentices' | 'student-ministers' | null; heading?: string | null; description?: string | null }) {
-  const profiles = (await getCachedPublicSupportProfiles()).filter((profile) => !group || profile.group === group)
+  const profiles = (await getCachedPublicSupportProfiles()).filter(
+    (profile) => (!group || profile.group === group) && !completedApprenticeshipForProfile(profile),
+  )
   if (!profiles.length) return null
   return <section id={id} className="scroll-mt-20 border-t-2 border-warm-grey bg-warm-white px-5 py-24 lg:px-8 lg:py-32">
     <div className="mx-auto max-w-[80rem]">
