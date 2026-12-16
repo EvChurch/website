@@ -1,21 +1,33 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { redirect } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 
 import {
-  memberConnectGroupHref,
   MemberPortalChrome,
 } from '@/components/members/MemberPortalChrome'
-import { getLedConnectGroups } from '@/lib/members/data'
+import { getLedAttendanceGroups } from '@/lib/members/attendance-access'
+import { reminderAttendanceHref } from '@/lib/members/attendance-links'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = {
-  title: 'Connect Group Attendance',
+  title: 'Group Attendance',
   robots: { index: false, follow: false },
 }
 
-export default async function ConnectGroupAttendanceResolverPage() {
-  const result = await getLedConnectGroups()
+export default async function ConnectGroupAttendanceResolverPage({ searchParams }: {
+  searchParams?: Promise<{ GroupId?: string | string[]; Occurrence?: string | string[] }>
+} = {}) {
+  const query = await searchParams ?? {}
+  if (query.GroupId !== undefined || query.Occurrence !== undefined) {
+    if (Array.isArray(query.GroupId) || Array.isArray(query.Occurrence)) notFound()
+    const values = new URLSearchParams()
+    if (query.GroupId !== undefined) values.set('GroupId', query.GroupId)
+    if (query.Occurrence !== undefined) values.set('Occurrence', query.Occurrence)
+    const destination = reminderAttendanceHref(values)
+    if (!destination) notFound()
+    redirect(destination)
+  }
+  const result = await getLedAttendanceGroups()
   if (!result) {
     redirect('/auth/login?returnTo=%2Fmembers%2Fconnect-groups%2Fattendance')
   }
@@ -29,15 +41,15 @@ export default async function ConnectGroupAttendanceResolverPage() {
       active="groups"
       member={result.profile}
       canAccessLeaderResources={result.canAccessLeaderResources}
-      connectGroupHref={memberConnectGroupHref(result.groups)}
+      connectGroupHref="/members/connect-groups"
     >
       <p className="text-xs font-bold uppercase tracking-[0.18em] text-rich-red">
-        Connect Group attendance
+        Group attendance
       </p>
       {result.groups.length > 0 ? (
         <>
           <h2 className="mt-3 max-w-3xl text-4xl leading-tight text-brand-black sm:text-5xl">
-            Choose a Connect Group
+            Choose a group
           </h2>
           <p className="mt-5 max-w-2xl text-base leading-relaxed text-mid-grey">
             Select the group you want to record attendance for.
@@ -62,7 +74,9 @@ export default async function ConnectGroupAttendanceResolverPage() {
         <div className="mt-8 rounded-2xl border border-warm-grey bg-white p-8 sm:p-12">
           <h2 className="text-3xl text-brand-black">Attendance is unavailable</h2>
           <p className="mt-3 max-w-xl text-sm leading-relaxed text-mid-grey">
-            You need to be an active Connect Group leader to record attendance.
+            {result.attendanceUnavailable
+              ? 'We could not verify your groups in Rock. Please try again.'
+              : 'You need to be an active Connect Group or Explore leader to record attendance.'}
           </p>
         </div>
       )}

@@ -153,6 +153,13 @@ describe('ConnectGroupAttendanceEditor', () => {
     await vi.waitFor(() => expect(mocks.load).toHaveBeenCalledWith(10, second))
   })
 
+  it('returns attendance-only groups to the chooser after saving', async () => {
+    await act(async () => root.render(<ConnectGroupAttendanceEditor rockGroupId={20} returnHref="/members/connect-groups/attendance" meetings={[first]} initialMeeting={selected} people={people} />))
+    await act(async () => container.querySelector<HTMLFormElement>('form')!.requestSubmit())
+    await vi.waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/members/connect-groups/attendance'))
+    expect(mocks.save.mock.calls[0][0]).toBe(20)
+  })
+
   it('can retry after leaving unsaved edits when the next meeting fails to load', async () => {
     mocks.save.mockResolvedValue({ status: 'rejected', message: 'Try again' })
     mocks.load.mockResolvedValue(null)

@@ -14,9 +14,10 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/lib/members/data', () => ({
-  authorizeConnectGroupAttendanceLeader: mocks.authorize,
   getMemberPortalHome: mocks.getMemberPortalHome,
 }))
+
+vi.mock('@/lib/members/attendance-access', () => ({ authorizeAttendanceLeader: mocks.authorize }))
 
 vi.mock('@/lib/members/attendance-entry', () => ({
   getConnectGroupAttendanceEntry: mocks.getEntry,
@@ -142,5 +143,12 @@ describe('group-specific attendance route', () => {
 
     expect(markup).toContain('Attendance is unavailable')
     expect(markup).not.toContain('Attendance editor for')
+  })
+
+  it('preserves the exact occurrence through website sign-in', async () => {
+    mocks.authorize.mockResolvedValue(null)
+    await expect(ConnectGroupAttendancePage({ params: Promise.resolve({ rockGroupId: '20' }), searchParams: Promise.resolve({ Occurrence: '2026-12-15T19:15:00' }) })).rejects.toThrow(
+      `NEXT_REDIRECT:/auth/login?returnTo=${encodeURIComponent('/members/connect-groups/20/attendance?Occurrence=2026-12-15T19%3A15%3A00')}`,
+    )
   })
 })

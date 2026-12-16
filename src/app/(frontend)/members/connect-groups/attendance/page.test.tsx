@@ -8,11 +8,11 @@ const mocks = vi.hoisted(() => ({
   }),
 }))
 
-vi.mock('@/lib/members/data', () => ({
-  getLedConnectGroups: mocks.getLedConnectGroups,
+vi.mock('@/lib/members/attendance-access', () => ({
+  getLedAttendanceGroups: mocks.getLedConnectGroups,
 }))
 
-vi.mock('next/navigation', () => ({ redirect: mocks.redirect }))
+vi.mock('next/navigation', () => ({ redirect: mocks.redirect, notFound: () => { throw new Error('NEXT_NOT_FOUND') } }))
 
 vi.mock('@/components/members/MemberPortalChrome', () => ({
   memberConnectGroupHref: () => '/members/connect-groups',
@@ -71,7 +71,7 @@ describe('Connect Group attendance resolver', () => {
 
     const markup = renderToStaticMarkup(await ConnectGroupAttendanceResolverPage())
 
-    expect(markup).toContain('Choose a Connect Group')
+    expect(markup).toContain('Choose a group')
     expect(markup).toContain('/members/connect-groups/10/attendance')
     expect(markup).toContain('/members/connect-groups/11/attendance')
   })
@@ -86,5 +86,17 @@ describe('Connect Group attendance resolver', () => {
     const markup = renderToStaticMarkup(await ConnectGroupAttendanceResolverPage())
 
     expect(markup).toContain('Attendance is unavailable')
+  })
+
+  it('preserves explicit group context instead of selecting from the leader list', async () => {
+    await expect(ConnectGroupAttendanceResolverPage({ searchParams: Promise.resolve({ GroupId: '20', Occurrence: '2026-12-15T19:15:00' }) })).rejects.toThrow(
+      'NEXT_REDIRECT:/members/connect-groups/20/attendance?Occurrence=2026-12-15T19%3A15%3A00',
+    )
+    expect(mocks.getLedConnectGroups).not.toHaveBeenCalled()
+  })
+
+  it('does not fall back to the chooser for an invalid explicit group', async () => {
+    await expect(ConnectGroupAttendanceResolverPage({ searchParams: Promise.resolve({ GroupId: ['10', '20'] }) })).rejects.toThrow('NEXT_NOT_FOUND')
+    expect(mocks.getLedConnectGroups).not.toHaveBeenCalled()
   })
 })

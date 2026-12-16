@@ -215,17 +215,32 @@ describe('admin Auth0 proxy', () => {
     expect(response.headers.get('x-middleware-request-x-ev-public-path')).toBeNull()
   })
 
-  it('uses configured missing-path data for a legacy attendance link', async () => {
-    findRedirect.mockResolvedValueOnce('/members/connect-groups/attendance')
+  it('opens the group chooser for a legacy attendance link with no context', async () => {
+    findRedirect.mockResolvedValue('/members/connect-groups/10')
 
     const response = await proxy(new NextRequest('https://www.ev.church/page/368'))
 
-    expect(findRedirect).toHaveBeenCalledWith('/page/368')
+    expect(findRedirect).not.toHaveBeenCalled()
     expect(response.status).toBe(307)
     expect(response.headers.get('location')).toBe(
       'https://www.ev.church/members/connect-groups/attendance',
     )
   })
+
+  it.each([10, 20])('preserves exact group %s and meeting from a reminder without forwarding Rock credentials', async groupId => {
+    findRedirect.mockResolvedValue('/members/connect-groups/10')
+    const response = await proxy(new NextRequest(`https://www.ev.church/page/368?rckipid=synthetic-token&GroupId=${groupId}&Occurrence=2026-12-15T19%3A15%3A00`))
+    expect(response.headers.get('location')).toBe(`https://www.ev.church/members/connect-groups/${groupId}/attendance?Occurrence=2026-12-15T19%3A15%3A00`)
+    expect(findRedirect).not.toHaveBeenCalled()
+  })
+
+  it.each(['GroupId=0', 'GroupId=garbage', 'GroupId=10&GroupId=20', 'GroupId=9007199254740992', 'GroupId=10&Occurrence=2026-02-30T19:15:00', 'Occurrence=2026-12-15T19:15:00'])(
+    'rejects ambiguous or invalid reminder context: %s', async query => {
+      const response = await proxy(new NextRequest(`https://www.ev.church/page/368?${query}`))
+      expect(response.status).toBe(400)
+      expect(response.headers.get('location')).toBeNull()
+    },
+  )
 
   it.each([
     '/members/missing',

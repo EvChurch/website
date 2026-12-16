@@ -9,10 +9,9 @@ import {
   MemberPortalChrome,
 } from '@/components/members/MemberPortalChrome'
 import { getConnectGroupAttendanceEntry } from '@/lib/members/attendance-entry'
-import {
-  authorizeConnectGroupAttendanceLeader,
-  getMemberPortalHome,
-} from '@/lib/members/data'
+import { getMemberPortalHome } from '@/lib/members/data'
+import { authorizeAttendanceLeader } from '@/lib/members/attendance-access'
+import { attendanceOccurrence, groupAttendanceHref, ATTENDANCE_RESOLVER_PATH } from '@/lib/members/attendance-links'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = {
@@ -22,27 +21,35 @@ export const metadata: Metadata = {
 
 export default async function ConnectGroupAttendancePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ rockGroupId: string }>
+  searchParams?: Promise<{ Occurrence?: string | string[] }>
 }) {
   const { rockGroupId: rawRockGroupId } = await params
+  const query = await searchParams ?? {}
+  const occurrence = typeof query.Occurrence === 'string' ? attendanceOccurrence(query.Occurrence) : null
+  if (query.Occurrence !== undefined && !occurrence) notFound()
   const returnTo = encodeURIComponent(
-    `/members/connect-groups/${rawRockGroupId}/attendance`,
+    occurrence
+      ? groupAttendanceHref(Number(rawRockGroupId), occurrence)
+      : `/members/connect-groups/${rawRockGroupId}/attendance`,
   )
   const [context, home] = await Promise.all([
-    authorizeConnectGroupAttendanceLeader(Number(rawRockGroupId)),
+    authorizeAttendanceLeader(Number(rawRockGroupId)),
     getMemberPortalHome(),
   ])
 
   if (!context || !home) redirect(`/auth/login?returnTo=${returnTo}`)
   if (context.access === 'denied') notFound()
+  const returnHref = context.attendanceOnly ? ATTENDANCE_RESOLVER_PATH : `/members/connect-groups/${context.group.rockGroupId}`
 
   let attendanceEntry = null
   try {
-    attendanceEntry = await getConnectGroupAttendanceEntry(
-      context.group.rockGroupId,
-      context.people.map((person) => person.rockPersonId),
-    )
+    const rosterIds = context.people.map(person => person.rockPersonId)
+    attendanceEntry = occurrence
+      ? await getConnectGroupAttendanceEntry(context.group.rockGroupId, rosterIds, undefined, occurrence)
+      : await getConnectGroupAttendanceEntry(context.group.rockGroupId, rosterIds)
   } catch (error) {
     // Rock remains authoritative; an incomplete read must not create a draft.
     console.error({
@@ -61,7 +68,7 @@ export default async function ConnectGroupAttendancePage({
     >
       <div className="mx-auto max-w-3xl">
         <Link
-          href={`/members/connect-groups/${context.group.rockGroupId}`}
+          href={returnHref}
           rel="nofollow"
           className="mb-2 inline-flex items-center gap-1.5 text-sm font-bold text-rich-red transition-colors hover:text-brand-black hover:underline sm:text-base"
         >
@@ -71,10 +78,14 @@ export default async function ConnectGroupAttendancePage({
         <h1 className="text-4xl leading-tight text-brand-black sm:text-5xl">
           Record attendance
         </h1>
+        <Link href={ATTENDANCE_RESOLVER_PATH} rel="nofollow" className="mt-3 inline-block text-sm font-bold text-rich-red hover:underline">
+          Choose another group
+        </Link>
         <div className="mt-7">
           {attendanceEntry?.selectedMeeting ? (
             <ConnectGroupAttendanceEditor
               rockGroupId={context.group.rockGroupId}
+              returnHref={context.attendanceOnly ? returnHref : undefined}
               meetings={attendanceEntry.meetings}
               initialMeeting={attendanceEntry.selectedMeeting}
               people={context.people.map(({ rockPersonId, name, avatarUrl }) => ({

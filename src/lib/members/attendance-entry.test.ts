@@ -151,6 +151,34 @@ describe('Connect Group attendance entry', () => {
     }))
   })
 
+  it.each(['2026-08-05T19:30:00', '2026-08-12T19:30:00'])('opens the exact canonical reminder occurrence %s', async occurrence => {
+    mocks.rockFetchAll
+      .mockResolvedValueOnce([{ Id: 10, Schedule: { Id: 20, WeeklyDayOfWeek: 3, WeeklyTimeOfDay: '19:30:00' } }])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+    const entry = await getConnectGroupAttendanceEntry(10, [42], new Date('2026-08-14T00:00:00Z'), occurrence)
+    expect(entry.selectedMeeting?.identity.startDateTime).toBe(occurrence)
+  })
+
+  it('does not substitute the newest meeting when the reminder occurrence is unavailable', async () => {
+    mocks.rockFetchAll
+      .mockResolvedValueOnce([{ Id: 10, Schedule: { Id: 20, WeeklyDayOfWeek: 3, WeeklyTimeOfDay: '19:30:00' } }])
+      .mockResolvedValueOnce([])
+    const entry = await getConnectGroupAttendanceEntry(10, [42], new Date('2026-08-14T00:00:00Z'), '2026-06-01T19:30:00')
+    expect(entry.selectedMeeting).toBeNull()
+    expect(mocks.rockFetchAll).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not guess between locations that share the reminder time', async () => {
+    const schedule = { Id: 20, WeeklyDayOfWeek: 3, WeeklyTimeOfDay: '19:30:00' }
+    mocks.rockFetchAll
+      .mockResolvedValueOnce([{ Id: 10, GroupLocations: [{ LocationId: 1, Schedules: [schedule] }, { LocationId: 2, Schedules: [schedule] }] }])
+      .mockResolvedValueOnce([])
+    const entry = await getConnectGroupAttendanceEntry(10, [42], new Date('2026-08-14T00:00:00Z'), '2026-08-12T19:30:00')
+    expect(entry.selectedMeeting).toBeNull()
+    expect(mocks.rockFetchAll).toHaveBeenCalledTimes(2)
+  })
+
   it('proves live leadership and returns the current Rock roster', async () => {
     mocks.rockFetchAll
       .mockResolvedValueOnce([{ Id: 10 }])

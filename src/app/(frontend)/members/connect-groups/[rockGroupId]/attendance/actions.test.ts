@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({ authorize: vi.fn(), liveAuthorize: vi.fn(), load: vi.fn(), save: vi.fn(), entry: vi.fn(), ordered: vi.fn() }))
-vi.mock('@/lib/members/data', () => ({ authorizeConnectGroupAttendanceLeader: mocks.authorize }))
+vi.mock('@/lib/members/attendance-access', () => ({ authorizeAttendanceLeader: mocks.authorize }))
 vi.mock('@/lib/members/attendance-entry', () => ({
   getConnectGroupAttendanceEntry: mocks.entry, getLiveAttendanceWriteContext: mocks.liveAuthorize,
   loadConnectGroupAttendanceMeeting: mocks.load, saveConnectGroupAttendanceMeeting: mocks.save,
