@@ -267,6 +267,7 @@ export async function loadConnectGroupAttendanceMeeting(
 
 export async function getConnectGroupAttendanceEntry(
   groupId: number, rosterIds: number[], now = new Date(),
+  requestedOccurrence?: string,
 ): Promise<ConnectGroupAttendanceEntry> {
   validGroupId(groupId)
   const today = aucklandDate(now)
@@ -276,7 +277,9 @@ export async function getConnectGroupAttendanceEntry(
     fetchGroupSchedules(groupId), fetchOccurrences(groupId, start.toISOString().slice(0, 10), today),
   ])
   const meetings = buildRecentScheduledMeetings({ group, occurrences, now })
-  return { meetings, selectedMeeting: await loadMeeting(groupId, meetings[0], [...new Set(rosterIds)].filter(positive)) }
+  const requested = requestedOccurrence ? meetings.filter(meeting => meeting.startDateTime === requestedOccurrence) : []
+  const selected = requestedOccurrence ? (requested.length === 1 ? requested[0] : null) : meetings[0]
+  return { meetings, selectedMeeting: selected ? await loadMeeting(groupId, selected, [...new Set(rosterIds)].filter(positive)) : null }
 }
 
 export async function getLiveAttendanceWriteContext(

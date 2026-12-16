@@ -8,6 +8,7 @@ import { safeAdminReturnTo } from '@/auth/safe-admin-return'
 import { safeMemberReturnTo } from '@/auth/safe-member-return'
 import { KIDS_ENROLMENT_LAUNCHER_HREF } from '@/lib/launcher/constants'
 import { findMissingPathRedirect } from '@/lib/missing-paths'
+import { reminderAttendanceHref } from '@/lib/members/attendance-links'
 import {
   encodePublicPathHeader,
   isEligiblePublicPath,
@@ -50,6 +51,12 @@ export async function proxy(request: NextRequest) {
       const requestHeaders = new Headers(request.headers)
       requestHeaders.delete(PUBLIC_PATH_HEADER)
       return NextResponse.next({ request: { headers: requestHeaders } })
+    }
+    if (normalizedPath === '/page/368') {
+      const destination = reminderAttendanceHref(request.nextUrl.searchParams)
+      return destination
+        ? NextResponse.redirect(new URL(destination, request.url))
+        : new NextResponse('That attendance link is invalid.', { status: 400 })
     }
     if (
       normalizedPath === '/reimbursement' ||

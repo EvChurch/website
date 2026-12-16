@@ -27,11 +27,13 @@ export function ConnectGroupAttendanceEditor({
   meetings,
   initialMeeting,
   people,
+  returnHref = `/members/connect-groups/${rockGroupId}?attendance=saved`,
 }: {
   rockGroupId: number
   meetings: AttendanceMeetingIdentity[]
   initialMeeting: ConnectGroupAttendanceMeeting
   people: AttendancePerson[]
+  returnHref?: string
 }) {
   const router = useRouter()
   const [, render] = useState(0)
@@ -172,7 +174,7 @@ export function ConnectGroupAttendanceEditor({
     })
     if (await engine.flush()) {
       await removeHistoryGuard()
-      router.push(`/members/connect-groups/${rockGroupId}?attendance=saved`)
+      router.push(returnHref)
     }
   }
 

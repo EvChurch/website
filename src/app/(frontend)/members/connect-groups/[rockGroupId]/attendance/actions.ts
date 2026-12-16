@@ -10,7 +10,7 @@ import {
   type AttendanceMeetingIdentity,
   type AttendanceSaveResult,
 } from '@/lib/members/attendance-entry'
-import { authorizeConnectGroupAttendanceLeader } from '@/lib/members/data'
+import { authorizeAttendanceLeader } from '@/lib/members/attendance-access'
 
 interface AttendanceEditorSaveInput {
   meeting: AttendanceMeetingIdentity
@@ -59,7 +59,7 @@ export async function loadAttendanceMeetingAction(
   rockGroupId: number,
   meeting: AttendanceMeetingIdentity,
 ) {
-  const context = await authorizeConnectGroupAttendanceLeader(rockGroupId)
+  const context = await authorizeAttendanceLeader(rockGroupId)
   if (!context || context.access !== 'granted') return null
   if (!isMeetingIdentity(meeting)) return null
   const rosterIds = context.people.map((person) => person.rockPersonId)
@@ -79,7 +79,7 @@ export async function saveAttendanceAction(
   if (!Number.isSafeInteger(rockGroupId) || rockGroupId <= 0 || !isSaveInput(input)) {
     return rejected('The attendance save was invalid.')
   }
-  const context = await authorizeConnectGroupAttendanceLeader(rockGroupId)
+  const context = await authorizeAttendanceLeader(rockGroupId)
   if (!context || context.access !== 'granted') {
     return rejected('You no longer have permission to record attendance for this group.')
   }
@@ -113,7 +113,7 @@ export async function saveAttendanceAction(
     load: () => loadConnectGroupAttendanceMeeting(rockGroupId, canonical, liveContext.rosterRockPersonIds),
     write: async (current, edits) => {
       try {
-        const actor = await authorizeConnectGroupAttendanceLeader(rockGroupId)
+        const actor = await authorizeAttendanceLeader(rockGroupId)
         if (!actor || actor.access !== 'granted') return rejected('You no longer have permission to record attendance for this group.')
         const live = await getLiveAttendanceWriteContext(rockGroupId, actor.actorRockPersonId)
         if (!live || live.rosterRockPersonIds.join(',') !== liveContext.rosterRockPersonIds.join(',') || Object.keys(edits.marks).some(id => !live.rosterRockPersonIds.includes(Number(id)))) {
