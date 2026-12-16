@@ -29,7 +29,7 @@ describe('help content and access', () => {
     for (const article of articles) {
       expect(article.body).toContain('## ')
       const links = [...article.body.matchAll(/(?<!!)\[[^\]]+\]\(([^)]+)\)/g)].map(match => match[1])
-      for (const link of links) expect(['/contact', '/members/my-service', '/members/courses', '/members/courses/faithful-with-money', '/generosity/calculator', '/give', '/one-off-giving', '/members/giving', '/members/connect-groups/attendance', '/admin', '/api/admin/giving/export', '/api/v1/docs', '/api/v1/openapi.json', ...Object.values(reimbursementViewPaths), ...helpArticles.map(item => `/help/${item.slug}`)]).toContain(link)
+      for (const link of links) expect(['/connect-groups', '/contact?topic=connect-groups', '/contact', '/members/my-service', '/members/courses', '/members/courses/faithful-with-money', '/generosity/calculator', '/give', '/one-off-giving', '/members/giving', '/members/connect-groups/attendance', '/admin', '/api/admin/giving/export', '/api/v1/docs', '/api/v1/openapi.json', ...Object.values(reimbursementViewPaths), ...helpArticles.map(item => `/help/${item.slug}`)]).toContain(link)
       const images = [...article.body.matchAll(/!\[[^\]]+\]\(([^)]+)\)/g)].map(match => match[1])
       if (article.topic==='Reimbursements') expect(images.length).toBeGreaterThan(0)
       for (const image of images) {
@@ -80,6 +80,14 @@ describe('help content and access', () => {
   })
   it('does not make authentication a dependency of public-only help', async () => {
     await HelpArticlePage({params:Promise.resolve({slug:'giving-and-payment-methods'})})
+    expect(auth.member).not.toHaveBeenCalled()
+  })
+  it('finds and renders the public Connect Group registration guide without sign-in', async () => {
+    expect(searchHelpArticles(await listHelpArticles(false), 'leader names').map(article => article.slug))
+      .toEqual(['join-a-connect-group'])
+    const markup = renderToStaticMarkup(await HelpArticlePage({ params: Promise.resolve({ slug: 'join-a-connect-group' }) }))
+    expect(markup).toContain('href="/connect-groups"')
+    expect(markup).toContain('I’ve completed Newish')
     expect(auth.member).not.toHaveBeenCalled()
   })
   it('returns not found for uncatalogued paths before reading any file', async () => {
