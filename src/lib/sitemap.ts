@@ -109,7 +109,7 @@ async function fetchSitemapSections(): Promise<SitemapSection[]> {
       title: 'Pages',
       links: [
         ...pages.docs
-          .filter((page) => !isRetiredPageSlug(page.slug) && page.slug !== 'help' && !page.slug.startsWith('help/'))
+          .filter((page) => !isRetiredPageSlug(page.slug) && page.slug !== 'connect-groups' && page.slug !== 'help' && !page.slug.startsWith('help/'))
           .map((page) => link(page.title, page.slug === 'home' ? '/' : `/${page.slug}`, {
             lastModified: page.updatedAt,
             changeFrequency: 'monthly',
@@ -194,7 +194,7 @@ async function fetchSitemapSections(): Promise<SitemapSection[]> {
 
 export const getSitemapSections = unstable_cache(
   fetchSitemapSections,
-  ['public-sitemap-sections'],
+  ['public-sitemap-sections-v2-privacy'],
   {
     tags: [
       CACHE_TAGS.pages,

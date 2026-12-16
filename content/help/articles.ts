@@ -8,6 +8,7 @@ export interface HelpArticleDefinition {
 }
 
 export const helpArticles: HelpArticleDefinition[] = [
+  { slug: 'join-a-connect-group', title: 'Join a Connect Group', description: 'Filter groups by campus and meeting day, then open registration.', topic: 'Groups', audience: 'Visitors', access: 'public' },
   { slug: 'take-a-course', title: 'Take a course', description: 'Find a course, enrol, and continue your lessons.', topic: 'Courses', audience: 'Course participants', access: 'public' },
   { slug: 'schedule-unavailability', title: 'Schedule unavailability for serving teams', description: 'Choose one or more serving teams, save shared dates and notes, and check or remove upcoming unavailability.', topic: 'Serving', audience: 'Serving team members', access: 'members' },
   { slug: 'group-attendance', title: 'Record group attendance', description: 'Record attendance for a Connect Group or Explore group you lead, and switch between your groups.', topic: 'Groups', audience: 'Group leaders', access: 'members' },

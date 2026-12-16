@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import { HiOutlineCalendarDays, HiOutlineMapPin, HiOutlineUsers } from 'react-icons/hi2'
+import { HiOutlineCalendarDays, HiOutlineMapPin } from 'react-icons/hi2'
 
 import { CONNECT_GROUP_LAUNCHER_TARGET } from '@/lib/connect-groups/constants'
 import type { PublicConnectGroup } from '@/lib/connect-groups/public'
@@ -49,43 +49,6 @@ function registerHref(groupGuid: string) {
     groupGuid,
   })
   return `?${params.toString()}`
-}
-
-function initials(name: string) {
-  const parts = name.trim().split(/\s+/u)
-  return `${parts[0]?.[0] ?? ''}${parts.length > 1 ? parts.at(-1)?.[0] ?? '' : ''}`.toUpperCase()
-}
-
-function LeaderAvatar({
-  leader,
-}: {
-  leader: PublicConnectGroup['leaders'][number]
-}) {
-  const [imageFailed, setImageFailed] = useState(false)
-
-  return (
-    <span
-      className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-white bg-warm-grey text-xs font-bold text-brand-black shadow-sm"
-      aria-hidden="true"
-      title={leader.name}
-    >
-      {leader.avatarUrl && !imageFailed ? (
-        // Rock serves these same public leader avatars on its Connect Groups page.
-        <img
-          src={leader.avatarUrl}
-          alt=""
-          width={36}
-          height={36}
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          className="h-full w-full object-cover"
-          onError={() => setImageFailed(true)}
-        />
-      ) : (
-        initials(leader.name)
-      )}
-    </span>
-  )
 }
 
 export function ConnectGroupsFinder({ groups }: { groups: PublicConnectGroup[] }) {
@@ -187,24 +150,6 @@ export function ConnectGroupsFinder({ groups }: { groups: PublicConnectGroup[] }
                     <div>
                       <dt className="sr-only">Meeting time</dt>
                       <dd>{group.scheduleText}</dd>
-                    </div>
-                  </div>
-                )}
-                {group.leaders.length > 0 && (
-                  <div className="flex gap-3">
-                    <HiOutlineUsers className="mt-2 h-5 w-5 shrink-0 text-rich-red" aria-hidden="true" />
-                    <div>
-                      <dt className="sr-only">Leaders</dt>
-                      <dd>
-                        <span className="flex -space-x-2">
-                          {group.leaders.map((leader) => (
-                            <LeaderAvatar key={leader.name} leader={leader} />
-                          ))}
-                        </span>
-                        <span className="mt-2 block">
-                          {group.leaders.map((leader) => leader.name).join(', ')}
-                        </span>
-                      </dd>
                     </div>
                   </div>
                 )}

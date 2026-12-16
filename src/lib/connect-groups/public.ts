@@ -5,17 +5,12 @@ import { getPayloadClient } from '@/lib/payload'
 
 export interface PublicConnectGroup {
   id: number | string
-  name: string
   publicName: string
   rockGroupGuid: string
   campus: {
     name: string
     slug: string
   }
-  leaders: Array<{
-    name: string
-    avatarUrl: string | null
-  }>
   meetingDay: number | null
   meetingTime: string | null
   scheduleText: string | null
@@ -33,64 +28,40 @@ function asPublicConnectGroup(value: unknown): PublicConnectGroup | null {
     typeof group.id !== 'string'
   ) return null
   if (
-    typeof group.name !== 'string' ||
     typeof group.rockGroupGuid !== 'string' ||
     typeof campusRecord.name !== 'string' ||
     typeof campusRecord.slug !== 'string'
   ) return null
 
-  const rockOrigin = (() => {
-    try {
-      return new URL(process.env.ROCK_API_URL ?? 'https://home.ev.church/api').origin
-    } catch {
-      return 'https://home.ev.church'
-    }
-  })()
-  const leaders = Array.isArray(group.leaders)
-    ? group.leaders.flatMap((leader) => {
-        if (!leader || typeof leader !== 'object') return []
-        const leaderRecord = leader as Record<string, unknown>
-        const name = leaderRecord.name
-        if (typeof name !== 'string' || !name.trim()) return []
-        const photoId = leaderRecord.photoId
-        return [{
-          name: name.trim(),
-          avatarUrl:
-            typeof photoId === 'number' && Number.isInteger(photoId) && photoId > 0
-              ? `${rockOrigin}/GetAvatar.ashx?PhotoId=${photoId}&Size=96`
-              : null,
-        }]
-      })
-    : []
+  const meetingDay =
+    typeof group.meetingDay === 'number' &&
+    Number.isInteger(group.meetingDay) &&
+    group.meetingDay >= 0 && group.meetingDay <= 6
+      ? group.meetingDay
+      : null
+  const meetingTime = typeof group.meetingTime === 'string' &&
+    /^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/u.test(group.meetingTime)
+    ? group.meetingTime.slice(0, 5)
+    : null
+  const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+  const hour = meetingTime ? Number(meetingTime.slice(0, 2)) : null
+  const timeLabel = meetingTime && hour !== null
+    ? `${hour % 12 || 12}:${meetingTime.slice(3)} ${hour < 12 ? 'AM' : 'PM'}`
+    : null
 
   return {
     id: group.id,
-    name: group.name,
-    publicName:
-      typeof group.publicName === 'string' && group.publicName.trim()
-        ? group.publicName.trim()
-        : group.name,
+    // Rock names, descriptions and friendly schedule text can identify leaders.
+    // Use only campus and validated structured schedule fields while policy is reviewed.
+    publicName: `${campusRecord.name} Connect Group`,
     rockGroupGuid: group.rockGroupGuid.toLowerCase(),
     campus: {
       name: campusRecord.name,
       slug: campusRecord.slug,
     },
-    leaders,
-    meetingDay:
-      typeof group.meetingDay === 'number' &&
-      Number.isInteger(group.meetingDay) &&
-      group.meetingDay >= 0 &&
-      group.meetingDay <= 6
-        ? group.meetingDay
-        : null,
-    meetingTime:
-      typeof group.meetingTime === 'string' && group.meetingTime
-        ? group.meetingTime
-        : null,
-    scheduleText:
-      typeof group.scheduleText === 'string' && group.scheduleText.trim()
-        ? group.scheduleText.trim()
-        : null,
+    meetingDay,
+    meetingTime,
+    scheduleText: meetingDay === null ? null : `${days[meetingDay]}${timeLabel ? ` at ${timeLabel}` : ''}`,
   }
 }
 
@@ -102,15 +73,12 @@ async function fetchPublicConnectGroups(): Promise<PublicConnectGroup[]> {
     limit: 500,
     pagination: false,
     select: {
-      name: true,
-      publicName: true,
       rockGroupGuid: true,
       campus: true,
-      leaders: true,
       meetingDay: true,
       meetingTime: true,
-      scheduleText: true,
     },
+    populate: { campuses: { name: true, slug: true } },
     overrideAccess: true,
     where: { and: [{ isActive: { equals: true } }, { isPublic: { equals: true } }] },
   })
@@ -128,6 +96,6 @@ async function fetchPublicConnectGroups(): Promise<PublicConnectGroup[]> {
 
 export const getPublicConnectGroups = unstable_cache(
   fetchPublicConnectGroups,
-  ['public-connect-groups-v3'],
+  ['public-connect-groups-v4-privacy'],
   { tags: [CACHE_TAGS.connectGroups], revalidate: 300 },
 )

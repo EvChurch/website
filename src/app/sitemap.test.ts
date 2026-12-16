@@ -14,6 +14,9 @@ vi.mock('@/lib/payload', () => ({
 }))
 
 import sitemap from './sitemap'
+import { getSitemapSections } from '@/lib/sitemap'
+import SitemapPage from './(frontend)/sitemap/page'
+import { renderToStaticMarkup } from 'react-dom/server'
 
 describe('sitemap', () => {
   beforeEach(() => {
@@ -23,6 +26,7 @@ describe('sitemap', () => {
         collection === 'pages'
           ? [
               { title: 'Help', slug: 'help' },
+              { title: 'Connect Groups', slug: 'connect-groups' },
               { title: 'Help article', slug: 'help/claim-an-expense' },
               { title: 'Home', slug: 'home', updatedAt: '2026-08-01T00:00:00.000Z' },
               { title: 'Next Steps', slug: 'next-steps', updatedAt: '2026-08-02T00:00:00.000Z' },
@@ -44,15 +48,23 @@ describe('sitemap', () => {
     expect(urls).toContain('https://www.ev.church/sitemap')
     expect(urls).toContain('https://www.ev.church/privacy')
     expect(urls).toContain('https://www.ev.church/terms')
+    expect(urls).not.toContain('https://www.ev.church/connect-groups')
     expect(urls).not.toContain('https://www.ev.church/next-steps')
     expect(urls.some(url => url.startsWith('https://www.ev.church/help'))).toBe(false)
     expect(urls).toContain('https://www.ev.church/give')
   })
 
+  it('omits Connect Groups from the shared source and rendered HTML sitemap', async () => {
+    const sections = await getSitemapSections()
+    expect(sections.flatMap(section => section.links).map(link => link.url))
+      .not.toContain('https://www.ev.church/connect-groups')
+    expect(renderToStaticMarkup(await SitemapPage())).not.toContain('/connect-groups')
+  })
+
   it('uses all source tags and a short fallback for mixed sitemap content', () => {
     expect(mocks.unstableCache).toHaveBeenCalledWith(
       expect.any(Function),
-      ['public-sitemap-sections'],
+      ['public-sitemap-sections-v2-privacy'],
       {
         tags: [
           'pages',

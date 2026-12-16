@@ -76,6 +76,9 @@ export async function generateMetadata({
   return {
     title,
     description,
+    ...(slug === 'connect-groups' ? {
+      robots: { index: false, follow: false, noarchive: true, nosnippet: true },
+    } : {}),
     openGraph: {
       title: displayTitle,
       description,
