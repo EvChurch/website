@@ -42,7 +42,7 @@ describe('the leader reminder entry point, using synthetic groups and no product
     mocks.connect.mockImplementation(async id => id === 10 ? { access: 'granted', group: connect, people: [], actorRockPersonId: 42 } : { access: 'denied' })
     mocks.rock.mockImplementation(async ({ endpoint, params }) => {
       if (endpoint === 'GroupTypes') return [{ Id: 63, TakesAttendance: true }]
-      if (endpoint === 'Groups') return [{ Id: 20, Name: 'Tuesday Explore', GroupTypeId: 63, IsActive: true }]
+      if (endpoint === 'Groups') return [{ Id: 20, Name: 'Tuesday Explore', GroupTypeId: 63, IsActive: true, IsArchived: false }]
       if (params.$expand.includes('Person')) return [{ ...leader, Person: { Id: 42, NickName: 'Sample', LastName: 'Leader' } }]
       return [leader]
     })

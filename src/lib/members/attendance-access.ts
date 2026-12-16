@@ -27,6 +27,7 @@ interface AttendanceGroup {
   Name: string
   GroupTypeId: number
   IsActive: boolean
+  IsArchived: boolean
 }
 
 const positive = (value: number) => Number.isSafeInteger(value) && value > 0
@@ -56,14 +57,14 @@ async function exploreGroupsLedBy(personId: number, groupId?: number): Promise<A
     rockFetchAll<AttendanceGroup>({
       endpoint: 'Groups', getKey: group => group.Id,
       params: {
-        $filter: `GroupTypeId eq ${EXPLORE_GROUP_TYPE_ID} and IsActive eq true and (${ids.map(id => `Id eq ${id}`).join(' or ')})`,
-        $select: 'Id,Name,GroupTypeId,IsActive', $orderby: 'Id',
+        $filter: `GroupTypeId eq ${EXPLORE_GROUP_TYPE_ID} and IsActive eq true and IsArchived eq false and (${ids.map(id => `Id eq ${id}`).join(' or ')})`,
+        $select: 'Id,Name,GroupTypeId,IsActive,IsArchived', $orderby: 'Id',
       }, ...REQUEST,
     }),
   ])
   if (!types.some(type => type.Id === EXPLORE_GROUP_TYPE_ID && type.TakesAttendance === true)) return []
   return groups.filter(group => ids.includes(group.Id) && group.GroupTypeId === EXPLORE_GROUP_TYPE_ID &&
-    group.IsActive === true && typeof group.Name === 'string' && group.Name.trim().length > 0)
+    group.IsActive === true && group.IsArchived === false && typeof group.Name === 'string' && group.Name.trim().length > 0)
 }
 
 function summary(group: AttendanceGroup): MemberGroupSummary {

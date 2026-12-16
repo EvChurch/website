@@ -9,7 +9,7 @@ import { authorizeAttendanceLeader, getLedAttendanceGroups } from './attendance-
 
 const profile = { personId: 42, name: 'Sample Leader', email: 'leader@example.com', photoUrl: null }
 const connectGroup = { rockGroupId: 10, name: 'Wednesday Connect', isLeader: true }
-const explore = { Id: 20, Name: 'Tuesday Explore', GroupTypeId: 63, IsActive: true }
+const explore = { Id: 20, Name: 'Tuesday Explore', GroupTypeId: 63, IsActive: true, IsArchived: false }
 const leader = { Id: 100, GroupId: 20, PersonId: 42, GroupMemberStatus: 1, IsArchived: false, GroupRole: { IsLeader: true } }
 const roster = [{ ...leader, Person: { Id: 42, NickName: 'Sample', LastName: 'Leader' } }]
 
@@ -61,9 +61,10 @@ describe('attendance-only Explore access', () => {
 
   it.each([
     { ...explore, IsActive: false },
+    { ...explore, IsArchived: true },
     { ...explore, GroupTypeId: 99 },
     { ...explore, Id: 30 },
-  ])('denies inactive, unsupported and unrelated groups', async group => {
+  ])('denies inactive, archived, unsupported and unrelated groups', async group => {
     mocks.rock.mockImplementation(async ({ endpoint }) => endpoint === 'GroupMembers' ? [leader] : endpoint === 'Groups' ? [group] : [{ Id: 63, TakesAttendance: true }])
     expect(await authorizeAttendanceLeader(20)).toEqual({ access: 'denied' })
     expect(mocks.rock.mock.calls.some(([args]) => args.params.$expand?.includes('Person'))).toBe(false)
