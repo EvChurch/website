@@ -49,6 +49,22 @@ member login, existing admin permissions, and logout after deployment. To roll b
 the login hostname, restore the previous `AUTH0_DOMAIN` and keep the identity issuer
 unchanged. No user-data migration is needed.
 
+## Rock Forms callback errors
+
+Rock Forms uses a different Auth0 client from the website. Keep the website
+callback at `<APP_BASE_URL>/auth/callback`. For a Forms mismatch, compare the
+client and decoded `redirect_uri` in the outgoing authorization request with
+the Forms application's Allowed Callback URLs. Record only the callback URL.
+
+In [#546](https://github.com/EvChurch/website/issues/546), the Catering Request
+Form (`/f/92`) sent `https://forms.ev.church:443/Login`. The Forms homepage
+sign-in sent `https://forms.ev.church:443/login`. Both included the explicit
+port and omitted the trailing slash. Confirm the intended scheme, host, port,
+path case and trailing slash with the Rock Forms owner before changing either
+the generated URL or the allowlist. Register only required exact URLs, never
+wildcards. Verify both flows in fresh sessions with an approved test account.
+Check that sign-in returns to the requested form without submitting it.
+
 ## Rock access
 
 Confirm the existing website Rock API credential can:
