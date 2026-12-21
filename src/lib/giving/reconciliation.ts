@@ -29,6 +29,13 @@ const TERMINAL_STATUSES: Record<LifecycleReferenceType, readonly string[]> = {
   consent: ['revoked', 'expired', 'failed'],
 }
 
+export function consentLifecycleStatus(providerStatus: string): string {
+  if (/revok/iu.test(providerStatus)) return 'revoked'
+  if (/expir|gatewaytimeout|consumed/iu.test(providerStatus)) return 'expired'
+  if (/fail|reject/iu.test(providerStatus)) return 'failed'
+  return providerStatus.toLowerCase() === 'authorised' ? 'authorised' : 'pending'
+}
+
 function aggregateStatus(referenceType: LifecycleReferenceType, providerStatus: string): string {
   if (referenceType === 'payment') {
     if (providerStatus === 'AcceptedSettlementCompleted') return 'settled'
@@ -41,10 +48,7 @@ function aggregateStatus(referenceType: LifecycleReferenceType, providerStatus: 
     if (/fail/iu.test(providerStatus)) return 'failed'
     return providerStatus.toLowerCase() === 'active' ? 'active' : 'unknown'
   }
-  if (/revok/iu.test(providerStatus)) return 'revoked'
-  if (/expir/iu.test(providerStatus)) return 'expired'
-  if (/fail|reject/iu.test(providerStatus)) return 'failed'
-  return providerStatus.toLowerCase() === 'authorised' ? 'authorised' : 'pending'
+  return consentLifecycleStatus(providerStatus)
 }
 
 export interface GivingLifecycleStore {
@@ -85,11 +89,7 @@ export function createGivingLifecycleProcessor(dependencies: { store: GivingLife
       if (!claimed) return { status: 'skipped' }
       try {
         const provider = dependencies.provider(claimed.environment)
-        const value = claimed.referenceType === 'payment'
-          ? await provider.getPayment(claimed.referenceId)
-          : claimed.referenceType === 'schedule'
-            ? await provider.getFixedRecurringPayment(claimed.referenceId)
-            : await provider.getEnduringConsent(claimed.referenceId)
+        const value = await readLifecycleReference(provider, claimed)
         const finalized = await dependencies.store.finalize({ eventId: claimed.id, leaseToken: claimed.leaseToken, observation: observed(value, claimed.referenceType, claimed.referenceId, now()) })
         return { status: finalized ? 'processed' : 'skipped' }
       } catch (error) {
@@ -99,6 +99,15 @@ export function createGivingLifecycleProcessor(dependencies: { store: GivingLife
       }
     },
   }
+}
+
+async function readLifecycleReference(provider: LifecycleProvider, claimed: ClaimedLifecycleEvent) {
+  const { referenceType, referenceId } = claimed
+  if (referenceType === 'payment') return provider.getPayment(referenceId)
+  if (referenceType === 'schedule') return provider.getFixedRecurringPayment(referenceId)
+  const consent = await provider.getEnduringConsent(referenceId)
+  if (consent.consent_id !== referenceId) throw new Error('Consent response does not match its claimed reference')
+  return consent
 }
 
 export interface GivingReconciliationStore {

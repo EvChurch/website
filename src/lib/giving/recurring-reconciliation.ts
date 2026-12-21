@@ -1,9 +1,11 @@
 import { assertBlinkPayPaymentDetails } from './blinkpay/payment-provenance'
 import type { Pool } from 'pg'
 import type { GivingEnvironment } from './contracts'
-import type { BlinkPayFixedRecurringPayment, BlinkPayPayment } from './blinkpay/types'
+import type { BlinkPayConsent, BlinkPayFixedRecurringPayment, BlinkPayPayment } from './blinkpay/types'
 import { validateIsoTimestamp, validateNzDate } from './blinkpay/validation'
-import type { LifecycleProvider } from './reconciliation'
+import { consentLifecycleStatus, type LifecycleProvider } from './reconciliation'
+
+const DAILY_SWEEP_INTERVAL_MS = 24 * 60 * 60 * 1000
 
 interface RecurringCandidate {
   id: number
@@ -40,7 +42,7 @@ function paymentStatus(status: string) {
 }
 
 /** Provider GET observations only. Never creates a payment or fabricates a webhook event. */
-export async function recordRecurringObservation(pool: Pool, candidate: RecurringCandidate, schedule: BlinkPayFixedRecurringPayment, payments: BlinkPayPayment[], observedAt: Date) {
+export async function recordRecurringObservation(pool: Pool, candidate: RecurringCandidate, schedule: BlinkPayFixedRecurringPayment, payments: BlinkPayPayment[], observedAt: Date, consent?: BlinkPayConsent) {
   const client = await pool.connect()
   try {
     await client.query('BEGIN')
@@ -68,6 +70,18 @@ export async function recordRecurringObservation(pool: Pool, candidate: Recurrin
     if (!['active','cancelled'].includes(schedule.status)) throw new Error('Unexpected recurring schedule status')
     validateNzDate(schedule.next_payment_date)
     if (schedule.status_updated_timestamp) validateIsoTimestamp(schedule.status_updated_timestamp)
+
+    if (consent) {
+      if (consent.consent_id !== row.provider_consent_id) throw new Error('Recurring consent response mismatch')
+      validateIsoTimestamp(consent.status_updated_timestamp)
+      await client.query(`UPDATE giving_consents SET
+          status=CASE WHEN status IN ('revoked','expired','failed') THEN status ELSE $2 END,
+          provider_status=$3,provider_status_updated_at=$4,provider_observed_at=$4,
+          provider_verified_at=$5,provider_source='reconciliation',
+          provider_request_id=COALESCE($6,provider_request_id),updated_at=$5
+        WHERE id=$1 AND (provider_status_updated_at IS NULL OR provider_status_updated_at<$4)`,
+      [row.consent_id,consentLifecycleStatus(consent.status),consent.status,consent.status_updated_timestamp,observedAt,consent.provider_correlation_id ?? null])
+    }
 
     for (const payment of payments) {
       if (payment.detail.consent_id !== row.provider_consent_id) throw new Error('Recurring payment consent mismatch')
@@ -125,6 +139,7 @@ export async function recordRecurringObservation(pool: Pool, candidate: Recurrin
 export async function reconcileRecurringGiving(input: { pool: Pool; provider(environment: GivingEnvironment): LifecycleProvider; now?: () => Date }) {
   const { pool } = input
   const now = input.now ?? (() => new Date())
+  const dueBefore = new Date(now().getTime() - DAILY_SWEEP_INTERVAL_MS)
   const result = { recurringSchedules: 0, recurringFailures: 0 }
   const maxId = Number((await pool.query('SELECT COALESCE(MAX(id),0) id FROM giving_schedules')).rows[0].id)
   let cursor = 0
@@ -132,37 +147,44 @@ export async function reconcileRecurringGiving(input: { pool: Pool; provider(env
   while (cursor < maxId) {
     const candidates = (await pool.query<RecurringCandidate>(`SELECT s.id,s.environment,s.provider_schedule_id,c.provider_consent_id
       FROM giving_schedules s JOIN giving_consents c ON c.id=s.consent_id
-      WHERE s.id>$1 AND s.id<=$2 ORDER BY s.id LIMIT 100`, [cursor,maxId])).rows
+      WHERE s.id>$1 AND s.id<=$2
+        AND (s.blinkpay_reconcile_attempted_at IS NULL OR s.blinkpay_reconcile_attempted_at<=$3)
+      ORDER BY s.id LIMIT 100`, [cursor,maxId,dueBefore])).rows
     if (!candidates.length) break
-    for (let offset = 0; offset < candidates.length; offset += 4) {
-      await Promise.all(candidates.slice(offset,offset+4).map(async (candidate) => {
-        result.recurringSchedules++
-        try {
-          const observedAt = now()
-          const provider = input.provider(candidate.environment)
-          const schedule = await provider.getFixedRecurringPayment(candidate.provider_schedule_id)
-          const consent = await provider.getEnduringConsent(candidate.provider_consent_id)
-          if (consent.consent_id !== candidate.provider_consent_id) throw new Error('Recurring consent response mismatch')
-          const known = new Set((await pool.query<{ provider_payment_id: string }>(`SELECT provider_payment_id FROM giving_gifts
-            WHERE environment=$1 AND schedule_id=$2 AND status IN ('settled','failed','cancelled')
-              AND provider_verified_at IS NOT NULL AND provider_source='reconciliation'`, [candidate.environment,candidate.id])).rows.map(row => row.provider_payment_id))
-          await recordRecurringObservation(pool,candidate,schedule,[],observedAt)
-          let paymentFailures = 0
-          for (const payment of consent.payments) {
-            if (known.has(payment.payment_id)) continue
-            try {
-              const verified = await provider.getPayment(payment.payment_id)
-              if (verified.payment_id !== payment.payment_id) throw new Error('Recurring payment response mismatch')
-              await recordRecurringObservation(pool,candidate,schedule,[verified],observedAt)
-            } catch { paymentFailures++ }
-          }
-          if (paymentFailures) throw new Error('Recurring payments require further reconciliation')
-        } catch {
-          result.recurringFailures++
-          // Never log payment bodies, donor details, credentials, or provider error responses.
-          console.error({ category:'giving-recurring-reconciliation-failed',scheduleId:candidate.id,environment:candidate.environment })
+    // Read consents in sequence to avoid sending bursts to the banks.
+    for (const candidate of candidates) {
+      const observedAt = now()
+      // Claim before the provider call so overlapping runs and failed reads respect the same limit.
+      const claim = await pool.query(`UPDATE giving_schedules SET blinkpay_reconcile_attempted_at=$2
+        WHERE id=$1 AND (blinkpay_reconcile_attempted_at IS NULL OR blinkpay_reconcile_attempted_at<=$3)`,
+      [candidate.id,observedAt,dueBefore])
+      if (claim.rowCount !== 1) continue
+      result.recurringSchedules++
+      try {
+        const provider = input.provider(candidate.environment)
+        // Refresh the consent first so the following schedule read can reflect bank-side cancellation.
+        const consent = await provider.getEnduringConsent(candidate.provider_consent_id)
+        if (consent.consent_id !== candidate.provider_consent_id) throw new Error('Recurring consent response mismatch')
+        const schedule = await provider.getFixedRecurringPayment(candidate.provider_schedule_id)
+        await recordRecurringObservation(pool,candidate,schedule,[],observedAt,consent)
+        const known = new Set((await pool.query<{ provider_payment_id: string }>(`SELECT provider_payment_id FROM giving_gifts
+          WHERE environment=$1 AND schedule_id=$2 AND status IN ('settled','failed','cancelled')
+            AND provider_verified_at IS NOT NULL AND provider_source='reconciliation'`, [candidate.environment,candidate.id])).rows.map(row => row.provider_payment_id))
+        let paymentFailures = 0
+        for (const payment of consent.payments) {
+          if (known.has(payment.payment_id)) continue
+          try {
+            const verified = await provider.getPayment(payment.payment_id)
+            if (verified.payment_id !== payment.payment_id) throw new Error('Recurring payment response mismatch')
+            await recordRecurringObservation(pool,candidate,schedule,[verified],observedAt)
+          } catch { paymentFailures++ }
         }
-      }))
+        if (paymentFailures) throw new Error('Recurring payments require further reconciliation')
+      } catch {
+        result.recurringFailures++
+        // Never log payment bodies, donor details, credentials, or provider error responses.
+        console.error({ category:'giving-recurring-reconciliation-failed',scheduleId:candidate.id,environment:candidate.environment })
+      }
     }
     cursor = candidates[candidates.length-1]!.id
   }

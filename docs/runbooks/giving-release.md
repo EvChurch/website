@@ -38,6 +38,8 @@ The server accepts BlinkPay checkouts when the selected environment configuratio
 7. Execute approved low-value real-money one-off and recurring setup/cancellation tests, reconcile all records, and confirm operator ownership.
 8. Enable public giving eligibility only after verifying the production evidence above.
 
+To enable consent updates on an existing BlinkPay integration, deploy the webhook handler first. Add a subscription for `urn:nz:co:blinkpay:debit:events:consent-updated` at the existing callback URL and add its signing secret alongside the Fixed Recurring Payment secret in the comma-separated `BLINKPAY_PRODUCTION_WEBHOOK_SECRETS` (or the sandbox equivalent). Verify a signed consent event is processed and payment events still arrive. The recurring sweep checks each scheduled consent once per 24 hours, including for revocations that the bank has yet to report to BlinkPay. See the [BlinkPay webhooks guide](https://merchants.blinkpay.co.nz/docs/debit/guides/webhooks).
+
 ## Credential rotation
 
 BlinkPay OAuth credentials, BlinkPay webhook secrets and the shared Rock credential each require a named owner, new-secret provisioning, overlapping verification where supported, deployment, authoritative read/health checks, old-secret revocation and post-rotation monitoring. Never place secret values in this runbook, tickets, screenshots or test artifacts. If overlap is unsupported, schedule a controlled change window and preserve the last verified application release for rollback.
