@@ -23,6 +23,7 @@ import { beforeAll, beforeEach, afterAll, afterEach, describe, expect, it, vi } 
 import { GIVING_PILOT_UP_SQL } from '@/migrations/20260815_170000_giving_pilot'
 import { POST_APPRENTICE_GIVING_FUNDS_UP_SQL } from '@/migrations/20261209_010000_post_apprentice_giving_funds'
 import { GIVING_FUND_GENDER_UP_SQL } from '@/migrations/20261209_020000_giving_fund_gender'
+import { BLINKPAY_DAILY_RECONCILIATION_UP_SQL } from '@/migrations/20261221_010000_blinkpay_daily_reconciliation'
 import { GIVING_CHECKOUT_ORCHESTRATION_UP_SQL } from '@/migrations/20260815_230000_giving_checkout_orchestration'
 import { GIVING_BANK_CODE_UP_SQL } from '@/migrations/20260817_010000_giving_bank_code'
 import { GIVING_EMAIL_DELIVERIES_UP_SQL } from '@/migrations/20260822_010000_giving_email_deliveries'
@@ -68,6 +69,7 @@ describe.skipIf(!url)('Stripe giving against disposable PostgreSQL',()=>{
     await pool.query(GIVING_CAMPAIGN_ALLOCATIONS_UP_SQL)
     await pool.query(POST_APPRENTICE_GIVING_FUNDS_UP_SQL)
     await pool.query(GIVING_FUND_GENDER_UP_SQL)
+    await pool.query(BLINKPAY_DAILY_RECONCILIATION_UP_SQL)
     vi.resetAllMocks()
     api.refunds.list.mockReturnValue([])
   })
@@ -652,7 +654,7 @@ describe.skipIf(!url)('Stripe giving against disposable PostgreSQL',()=>{
     const detail={consent_id:consentId,amount:{currency:'NZD' as const,total:'103.04'},pcr:{particulars:row.fund_code.slice(0,12),code:row.bank_code,reference:row.bank_reference}}
     const payment={payment_id:'44444444-4444-4444-8444-444444444444',type:'enduring',status:'AcceptedSettlementCompleted',creation_timestamp:'2026-11-02T00:00:00Z',status_updated_timestamp:'2026-11-02T00:01:00Z',refunds:[],detail}
     const schedule={fixed_recurring_payment_id:scheduleId,consent_id:consentId,status:'active',start_date:'2026-12-01',next_payment_date:'2026-12-01',amount:detail.amount,pcr:detail.pcr,retry_strategy:'same_day' as const,creation_timestamp:payment.creation_timestamp}
-    const provider={getPayment:vi.fn().mockResolvedValue(payment),getFixedRecurringPayment:vi.fn().mockResolvedValue(schedule),getEnduringConsent:vi.fn().mockResolvedValue({consent_id:consentId,payments:[payment]})}
+    const provider={getPayment:vi.fn().mockResolvedValue(payment),getFixedRecurringPayment:vi.fn().mockResolvedValue(schedule),getEnduringConsent:vi.fn().mockResolvedValue({consent_id:consentId,status:'Authorised',status_updated_timestamp:payment.creation_timestamp,payments:[payment]})}
     return {row,local,payment,provider,consent}
   }
   it.each(['amount','reference','currency','payment-id'] as const)('quarantines a BlinkPay webhook with mismatched %s before recording a gift',async(field)=>{

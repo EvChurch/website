@@ -6,6 +6,7 @@ import { GIVING_CHECKOUT_ORCHESTRATION_UP_SQL } from '../migrations/20260815_230
 import { GIVING_WEBHOOK_JOBS_DOWN_SQL, GIVING_WEBHOOK_JOBS_UP_SQL, GIVING_WEBHOOK_JOB_SLUGS } from '../migrations/20260816_000000_giving_webhook_jobs'
 import { GIVING_BANK_CODE_UP_SQL } from '../migrations/20260817_010000_giving_bank_code'
 import { GIVING_TRANSACTION_FEES_UP_SQL } from '../migrations/20260903_010000_giving_transaction_fees'
+import { BLINKPAY_DAILY_RECONCILIATION_UP_SQL } from '../migrations/20261221_010000_blinkpay_daily_reconciliation'
 import { reconcileRecurringGiving, recordRecurringObservation } from '../lib/giving/recurring-reconciliation'
 import type { BlinkPayConsent, BlinkPayFixedRecurringPayment, BlinkPayPayment } from '../lib/giving/blinkpay/types'
 
@@ -26,6 +27,7 @@ describe.skipIf(!databaseUrl)('giving webhook PostgreSQL leases and failure reco
     await pool.query(GIVING_WEBHOOK_JOBS_UP_SQL)
     await pool.query(GIVING_BANK_CODE_UP_SQL)
     await pool.query(GIVING_TRANSACTION_FEES_UP_SQL)
+    await pool.query(BLINKPAY_DAILY_RECONCILIATION_UP_SQL)
     // Runtime reconciliation uses the provider-scoped gift key introduced by Stripe.
     await pool.query("ALTER TABLE giving_gifts ADD COLUMN payment_provider varchar NOT NULL DEFAULT 'blinkpay'; ALTER TABLE giving_gifts DROP CONSTRAINT giving_gifts_payment_unique; ALTER TABLE giving_gifts ADD CONSTRAINT giving_gifts_payment_unique UNIQUE(environment,payment_provider,provider_payment_id)")
     await pool.query("INSERT INTO giving_funds(name,code,accounting_key,is_default) VALUES('General','GEN','general',true)")
@@ -73,12 +75,15 @@ describe.skipIf(!databaseUrl)('giving webhook PostgreSQL leases and failure reco
     await pool.query("UPDATE giving_schedules SET next_payment_date='2026-09-06',provider_status='active',provider_status_updated_at='2026-09-05T10:00:00Z'")
     const {provider,payment} = recurringProvider()
     const input = {pool,provider:()=>provider,now:()=>new Date('2026-09-08T00:00:00Z')}
-    expect(await Promise.all([reconcileRecurringGiving(input),reconcileRecurringGiving(input)])).toEqual([
-      {recurringSchedules:1,recurringFailures:0},{recurringSchedules:1,recurringFailures:0},
-    ])
-    provider.getPayment.mockClear()
-    await reconcileRecurringGiving(input)
-    expect(provider.getPayment).not.toHaveBeenCalled()
+    const results = await Promise.all([reconcileRecurringGiving(input),reconcileRecurringGiving(input)])
+    expect(results.map(({ recurringSchedules }) => recurringSchedules).sort()).toEqual([0,1])
+    expect(results.every(({ recurringFailures }) => recurringFailures === 0)).toBe(true)
+    await reconcileRecurringGiving({ ...input, now: () => new Date('2026-09-08T23:59:59Z') })
+    expect(provider.getEnduringConsent).toHaveBeenCalledTimes(1)
+    expect(provider.getPayment).toHaveBeenCalledTimes(1)
+    await reconcileRecurringGiving({ ...input, now: () => new Date('2026-09-09T00:00:00Z') })
+    expect(provider.getEnduringConsent).toHaveBeenCalledTimes(2)
+    expect(provider.getPayment).toHaveBeenCalledTimes(1)
     expect((await pool.query('SELECT checkout_id,schedule_id,status,amount_minor,provider_source,created_at FROM giving_gifts')).rows).toEqual([
       {checkout_id:seeded.checkoutId,schedule_id:seeded.scheduleId,status:'settled',amount_minor:'4200',provider_source:'reconciliation',created_at:new Date(payment.creation_timestamp)},
     ])
@@ -100,11 +105,62 @@ describe.skipIf(!databaseUrl)('giving webhook PostgreSQL leases and failure reco
     await seedRecurring()
     const {provider,payment} = recurringProvider()
     provider.getPayment.mockResolvedValueOnce({...payment,status:'AcceptedSettlementInProcess',status_updated_timestamp:'2026-09-06T09:01:00+12:00'})
-    await reconcileRecurringGiving({pool,provider:()=>provider})
+    await reconcileRecurringGiving({pool,provider:()=>provider,now:()=>new Date('2026-09-08T00:00:00Z')})
     expect((await pool.query('SELECT status FROM giving_gifts')).rows[0].status).toBe('pending')
-    await reconcileRecurringGiving({pool,provider:()=>provider})
+    await reconcileRecurringGiving({pool,provider:()=>provider,now:()=>new Date('2026-09-09T00:00:00Z')})
     expect((await pool.query('SELECT status FROM giving_gifts')).rows[0].status).toBe('settled')
     expect(provider.getPayment).toHaveBeenCalledTimes(2)
+  })
+
+  it('records a bank-side revocation during a sweep without a webhook', async () => {
+    await seedRecurring()
+    const {provider, consent, schedule} = recurringProvider()
+    const revokedAt = '2026-09-07T12:00:00Z'
+    provider.getEnduringConsent.mockResolvedValue({ ...consent, status: 'Revoked', status_updated_timestamp: revokedAt })
+    provider.getFixedRecurringPayment.mockImplementation(async () => {
+      expect(provider.getEnduringConsent).toHaveBeenCalledOnce()
+      return { ...schedule, status: 'cancelled', status_updated_timestamp: revokedAt }
+    })
+    await reconcileRecurringGiving({pool,provider:()=>provider,now:()=>new Date('2026-09-08T00:00:00Z')})
+    expect((await pool.query('SELECT status,provider_status,provider_source FROM giving_consents')).rows).toEqual([
+      { status: 'revoked', provider_status: 'Revoked', provider_source: 'reconciliation' },
+    ])
+    expect((await pool.query('SELECT status FROM giving_schedules')).rows[0].status).toBe('cancelled')
+  })
+
+  it('defers another background read for a day after a refused consent read', async () => {
+    await seedRecurring()
+    const {provider} = recurringProvider()
+    provider.getEnduringConsent.mockRejectedValueOnce(new Error('provider rate limit'))
+    const log = vi.spyOn(console,'error').mockImplementation(() => undefined)
+    const input = {pool,provider:()=>provider}
+    try {
+      expect(await reconcileRecurringGiving({ ...input, now: () => new Date('2026-09-08T00:00:00Z') })).toEqual({ recurringSchedules: 1, recurringFailures: 1 })
+      expect(await reconcileRecurringGiving({ ...input, now: () => new Date('2026-09-08T00:05:00Z') })).toEqual({ recurringSchedules: 0, recurringFailures: 0 })
+      expect(await reconcileRecurringGiving({ ...input, now: () => new Date('2026-09-09T00:00:00Z') })).toEqual({ recurringSchedules: 1, recurringFailures: 0 })
+      expect(provider.getEnduringConsent).toHaveBeenCalledTimes(2)
+    } finally { log.mockRestore() }
+  })
+
+  it('processes a consent update even when the daily sweep has already run', async () => {
+    await seedRecurring()
+    const {provider, consent} = recurringProvider()
+    const at = new Date('2026-09-08T00:00:00Z')
+    await reconcileRecurringGiving({pool,provider:()=>provider,now:()=>at})
+    provider.getEnduringConsent.mockResolvedValueOnce({ ...consent, status: 'Revoked', status_updated_timestamp: at.toISOString() })
+    const store = createPostgresGivingLifecycleStore(pool)
+    const event = await store.recordVerifiedEvent({
+      environment: 'production', eventId: 'evt-consent-revoked',
+      eventType: 'urn:nz:co:blinkpay:debit:events:consent-updated',
+      referenceType: 'consent', referenceId: consent.consent_id,
+      payloadDigest: 'a'.repeat(64), payload: {}, now: at,
+    })
+
+    expect(await createGivingLifecycleProcessor({store,provider:()=>provider,now:()=>at}).process(event.eventId)).toEqual({ status: 'processed' })
+    expect((await pool.query('SELECT status,provider_source FROM giving_consents')).rows).toEqual([
+      { status: 'revoked', provider_source: 'webhook' },
+    ])
+    expect(provider.getEnduringConsent).toHaveBeenCalledTimes(2)
   })
 
   it('rejects wrong amounts, fees, references, consents and cross-environment observations atomically', async () => {

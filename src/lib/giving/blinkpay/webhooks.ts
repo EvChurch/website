@@ -2,6 +2,7 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 
 const SIGNATURE = /^t=(0|[1-9]\d{0,10}),v1=([a-f0-9]{64})$/u
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu
+const CONSENT_UPDATED = 'urn:nz:co:blinkpay:debit:events:consent-updated'
 const FIXED_RECURRING_EVENT_TYPES = new Set([
   'urn:nz:co:blinkpay:debit:events:fixed-recurring-payment-completed',
   'urn:nz:co:blinkpay:debit:events:fixed-recurring-payment-failed',
@@ -64,22 +65,27 @@ export function parseWebhookEvent(rawBody: Buffer, eventFormat: string): ParsedB
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) fail('Webhook event envelope is invalid')
   const payload = parsed as Record<string, unknown>
   const keys = Object.keys(payload).sort()
+  const eventType = payload.event_type
+  const isConsent = eventType === CONSENT_UPDATED
   const hasPayment = keys.includes('payment_id')
-  const expected = ['consent_id', 'event_id', 'event_type', 'frp_id', ...(hasPayment ? ['payment_id'] : []), 'timestamp'].sort()
+  const expected = isConsent
+    ? ['consent_id', 'event_id', 'event_type', 'timestamp']
+    : ['consent_id', 'event_id', 'event_type', 'frp_id', ...(hasPayment ? ['payment_id'] : []), 'timestamp']
   if (
     keys.length !== expected.length ||
     !keys.every((key, index) => key === expected[index]) ||
-    !UUID.test(String(payload.event_id)) ||
-    !FIXED_RECURRING_EVENT_TYPES.has(String(payload.event_type)) ||
-    !UUID.test(String(payload.frp_id)) ||
-    !UUID.test(String(payload.consent_id)) ||
-    (hasPayment && !UUID.test(String(payload.payment_id))) ||
+    typeof payload.event_id !== 'string' || !UUID.test(payload.event_id) ||
+    typeof eventType !== 'string' || (!isConsent && !FIXED_RECURRING_EVENT_TYPES.has(eventType)) ||
+    typeof payload.consent_id !== 'string' || !UUID.test(payload.consent_id) ||
     typeof payload.timestamp !== 'string' ||
     Number.isNaN(Date.parse(payload.timestamp))
   ) fail('Webhook event envelope is invalid')
-  return hasPayment
-    ? { eventId: String(payload.event_id), eventType: String(payload.event_type), referenceType: 'payment', referenceId: String(payload.payment_id), payload }
-    : { eventId: String(payload.event_id), eventType: String(payload.event_type), referenceType: 'schedule', referenceId: String(payload.frp_id), payload }
+  const event = { eventId: payload.event_id, eventType, payload }
+  if (isConsent) return { ...event, referenceType: 'consent', referenceId: payload.consent_id }
+  if (typeof payload.frp_id !== 'string' || !UUID.test(payload.frp_id)) fail('Webhook event envelope is invalid')
+  if (!hasPayment) return { ...event, referenceType: 'schedule', referenceId: payload.frp_id }
+  if (typeof payload.payment_id !== 'string' || !UUID.test(payload.payment_id)) fail('Webhook event envelope is invalid')
+  return { ...event, referenceType: 'payment', referenceId: payload.payment_id }
 }
 
 export function webhookPayloadDigest(rawBody: Buffer): string { return createHash('sha256').update(rawBody).digest('hex') }

@@ -2,6 +2,8 @@ import { createHmac } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createBlinkPayWebhookHandler } from './route'
 
+vi.mock('@/lib/payload', () => ({ getPayloadClient: vi.fn() }))
+
 const secret = 'whsec_test_secret'
 const body = JSON.stringify({
   event_id: '11111111-1111-4111-8111-111111111111',
@@ -48,6 +50,28 @@ describe('BlinkPay webhook route', () => {
     const response = await handler(request(), { environment: 'sandbox' })
     expect(response.status).toBe(204)
     expect(order).toEqual(['record', 'queue'])
+  })
+
+  it('queues a signed consent update against its enduring consent', async () => {
+    const payload = {
+      event_type: 'urn:nz:co:blinkpay:debit:events:consent-updated',
+      event_id: '23456789-2345-4345-8345-234567890123',
+      timestamp: '2026-08-15T12:00:00+12:00',
+      consent_id: '33333333-3333-4333-8333-333333333333',
+    }
+    const record = vi.fn().mockResolvedValue({ outcome: 'inserted', eventId: 7 })
+    const queue = vi.fn().mockResolvedValue(undefined)
+    const handler = createBlinkPayWebhookHandler({ now: () => new Date('2026-08-15T12:00:00Z'), contract: () => contract, record, queue })
+
+    const response = await handler(request({ body: JSON.stringify(payload) }), { environment: 'production' })
+
+    expect(response.status).toBe(204)
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({
+      eventId: payload.event_id,
+      referenceType: 'consent',
+      referenceId: payload.consent_id,
+    }))
+    expect(queue).toHaveBeenCalledExactlyOnceWith(7)
   })
 
   it.each([
