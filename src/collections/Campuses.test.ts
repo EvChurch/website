@@ -63,6 +63,15 @@ describe('campus block cache invalidation', () => {
     expect(mocks.invalidate).toHaveBeenCalledTimes(2)
   })
 
+  it('invalidates a campus when its venue notice changes or is removed', async () => {
+    const doc = { venueNotice: { message: 'Meet at the hall' } }
+    await afterChange({ doc, previousDoc: {}, context: {} } as never)
+    await afterChange({ doc, previousDoc: doc, context: {} } as never)
+    expect(mocks.invalidate).toHaveBeenCalledOnce()
+    await afterChange({ doc: {}, previousDoc: doc, context: {} } as never)
+    expect(mocks.invalidate).toHaveBeenCalledTimes(2)
+  })
+
   it('leaves unchanged layouts and ordinary Rock sync updates alone', async () => {
     await afterChange({ doc: {}, previousDoc: {}, context: {} } as never)
     const layout = [{ blockType: 'upcomingEvents' }]

@@ -36,6 +36,7 @@ type CampusPageDocument = Pick<
   | 'description'
   | 'featuredImage'
   | 'slideImages'
+  | 'venueNotice'
   | 'pageContent'
   | 'layout'
 >
@@ -193,6 +194,7 @@ async function fetchCampusBySlug(slug: string): Promise<ManagedCampusPage | null
       description: true,
       featuredImage: true,
       slideImages: true,
+      venueNotice: true,
       pageContent: true,
       layout: true,
     },
@@ -347,19 +349,22 @@ export default async function CampusPage({
   const blocks = await getVisibleBlocks(campus.layout ?? []) as unknown as RenderableBlock[]
   const brandHeading = getBrandHeading(content.brandName)
   const [venueChange] = await getVisibleBlocks(
-    slug === 'unichurch' ? [{ visibility: { until: '2026-12-28T00:00:00+13:00' } }] : [],
+    campus.venueNotice?.message?.trim() ? [campus.venueNotice] : [],
   )
   const venueNotice = venueChange && (
-    <aside aria-label="Temporary venue change" className="bg-deep-red px-5 py-5 text-center text-white">
+    <aside aria-label="Temporary venue change" className="bg-deep-red px-5 py-5 text-center text-white wrap-anywhere">
       <p className="text-lg">
-        <strong>Sunday 27 December, 5:15 pm:</strong> Unichurch meets at Maclaurin Chapel, 18 Princes Street.
+        {venueChange.heading && <strong>{venueChange.heading} </strong>}
+        {venueChange.message}
       </p>
-      <a
-        className="mt-2 inline-block font-semibold underline underline-offset-4"
-        href="https://www.google.com/maps/dir/?api=1&destination=Maclaurin+Chapel,+18+Princes+Street,+Auckland"
-      >
-        Get directions to Maclaurin Chapel
-      </a>
+      {venueChange.directionsUrl && (
+        <a
+          className="mt-2 inline-block font-semibold underline underline-offset-4"
+          href={venueChange.directionsUrl}
+        >
+          Get directions to the temporary venue
+        </a>
+      )}
     </aside>
   )
 
