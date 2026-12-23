@@ -110,7 +110,29 @@ describe('Payload-managed campus page', () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     vi.unstubAllEnvs()
+  })
+
+  it('shows the chapel directions only for Unichurch until midnight after 27 December in Auckland', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-27T10:59:59Z'))
+    const render = async (slug: string) => {
+      mocks.find.mockResolvedValue({ docs: [{ ...campus, slug }] })
+      return renderToStaticMarkup(await CampusPage({ params: Promise.resolve({ slug }) }))
+    }
+
+    expect(await render('north')).not.toContain('Maclaurin Chapel')
+    const markup = await render('unichurch')
+    expect(markup).toContain('Sunday 27 December, 5:15 pm')
+    expect(markup).toContain('Maclaurin Chapel, 18 Princes Street')
+    expect(markup.split('id="campus-map"')[1]).toMatch(/destination=Maclaurin.*<iframe/)
+    expect(markup).toContain('place_id%3Amanaged-map-value')
+
+    vi.setSystemTime(new Date('2026-12-27T11:00:00Z'))
+    const expired = await render('unichurch')
+    expect(expired).not.toContain('Maclaurin Chapel')
+    expect(expired).toContain('Getting here')
   })
 
   it('loads the campus by slug and renders its managed content and blocks', async () => {
