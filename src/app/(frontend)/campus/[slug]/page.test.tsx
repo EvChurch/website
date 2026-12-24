@@ -110,7 +110,49 @@ describe('Payload-managed campus page', () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     vi.unstubAllEnvs()
+  })
+
+  it('shows the chapel directions only for Unichurch until midnight after 27 December in Auckland', async () => {
+    vi.useFakeTimers()
+    const notice = {
+      heading: 'Sunday 27 December, 5:15 pm:',
+      message: 'Unichurch meets at Maclaurin Chapel, 18 Princes Street.',
+      directionsUrl: 'https://www.google.com/maps/dir/?api=1&destination=Maclaurin+Chapel',
+      visibility: { from: '2026-12-23T00:00:00Z', until: '2026-12-27T11:00:00Z' },
+    }
+    vi.setSystemTime(new Date('2026-12-22T23:59:59Z'))
+    const render = async (slug: string) => {
+      mocks.find.mockResolvedValue({ docs: [{ ...campus, slug, venueNotice: slug === 'unichurch' ? notice : null }] })
+      return renderToStaticMarkup(await CampusPage({ params: Promise.resolve({ slug }) }))
+    }
+
+    expect(await render('unichurch')).not.toContain('Maclaurin Chapel')
+    vi.setSystemTime(new Date('2026-12-23T00:00:00Z'))
+    expect(await render('north')).not.toContain('Maclaurin Chapel')
+    const markup = await render('unichurch')
+    expect(markup).toContain('Sunday 27 December, 5:15 pm')
+    expect(markup).toContain('Maclaurin Chapel, 18 Princes Street')
+    expect(markup.split('id="campus-map"')[1]).toMatch(/destination=Maclaurin.*<iframe/)
+    expect(markup).toContain('place_id%3Amanaged-map-value')
+
+    vi.setSystemTime(new Date('2026-12-27T11:00:00Z'))
+    const expired = await render('unichurch')
+    expect(expired).not.toContain('Maclaurin Chapel')
+    expect(expired).toContain('Getting here')
+  })
+
+  it('supports a message without dates or directions on another campus', async () => {
+    const render = async (message: string) => {
+      mocks.find.mockResolvedValue({ docs: [{ ...campus, venueNotice: { message } }] })
+      return renderToStaticMarkup(await CampusPage({ params: Promise.resolve({ slug: 'north' }) }))
+    }
+
+    const markup = await render('Meet in the school hall.')
+    expect(markup.match(/Meet in the school hall/g)).toHaveLength(2)
+    expect(markup).not.toContain('Get directions to the temporary venue')
+    expect(await render('  ')).not.toContain('Temporary venue change')
   })
 
   it('loads the campus by slug and renders its managed content and blocks', async () => {
@@ -132,6 +174,7 @@ describe('Payload-managed campus page', () => {
         description: true,
         featuredImage: true,
         slideImages: true,
+        venueNotice: true,
         pageContent: true,
         layout: true,
       },

@@ -1,5 +1,5 @@
 import type { CollectionConfig } from 'payload'
-import { withVisibility } from '@/blocks/withVisibility'
+import { visibilitySchedule, withVisibility } from '@/blocks/withVisibility'
 import { createCacheInvalidationHook } from '@/hooks/revalidateCacheTags'
 import { CACHE_TAGS } from '@/lib/cache-tags'
 
@@ -14,8 +14,9 @@ export const Campuses: CollectionConfig = {
   },
   hooks: {
     afterChange: [({ doc, previousDoc, ...args }) => {
-      if ((doc.layout?.length || previousDoc?.layout?.length) &&
-        JSON.stringify(doc.layout) !== JSON.stringify(previousDoc?.layout)) {
+      const layoutChanged = (doc.layout?.length || previousDoc?.layout?.length) &&
+        JSON.stringify(doc.layout) !== JSON.stringify(previousDoc?.layout)
+      if (layoutChanged || JSON.stringify(doc.venueNotice) !== JSON.stringify(previousDoc?.venueNotice)) {
         createCacheInvalidationHook(CACHE_TAGS.campuses)(args)
       }
     }],
@@ -333,6 +334,28 @@ export const Campuses: CollectionConfig = {
           type: 'text',
           defaultValue: '/visit',
         },
+      ],
+    },
+    {
+      name: 'venueNotice',
+      type: 'group',
+      label: 'Temporary venue change',
+      admin: {
+        description: 'Shown below the campus hero and above the usual map. Clear the message to remove the notice.',
+      },
+      fields: [
+        { name: 'heading', type: 'text', admin: { placeholder: 'Sunday 27 December, 5:15 pm:' } },
+        { name: 'message', type: 'textarea' },
+        {
+          name: 'directionsUrl',
+          type: 'text',
+          label: 'Temporary directions URL',
+          validate: (value: string | null | undefined) => {
+            if (!value || (URL.canParse(value) && new URL(value).protocol === 'https:')) return true
+            return 'Enter a full HTTPS link.'
+          },
+        },
+        visibilitySchedule(),
       ],
     },
     {

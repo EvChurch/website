@@ -36,6 +36,7 @@ type CampusPageDocument = Pick<
   | 'description'
   | 'featuredImage'
   | 'slideImages'
+  | 'venueNotice'
   | 'pageContent'
   | 'layout'
 >
@@ -193,6 +194,7 @@ async function fetchCampusBySlug(slug: string): Promise<ManagedCampusPage | null
       description: true,
       featuredImage: true,
       slideImages: true,
+      venueNotice: true,
       pageContent: true,
       layout: true,
     },
@@ -346,6 +348,25 @@ export default async function CampusPage({
       : null
   const blocks = await getVisibleBlocks(campus.layout ?? []) as unknown as RenderableBlock[]
   const brandHeading = getBrandHeading(content.brandName)
+  const [venueChange] = await getVisibleBlocks(
+    campus.venueNotice?.message?.trim() ? [campus.venueNotice] : [],
+  )
+  const venueNotice = venueChange && (
+    <aside aria-label="Temporary venue change" className="bg-deep-red px-5 py-5 text-center text-white wrap-anywhere">
+      <p className="text-lg">
+        {venueChange.heading && <strong>{venueChange.heading} </strong>}
+        {venueChange.message}
+      </p>
+      {venueChange.directionsUrl && (
+        <a
+          className="mt-2 inline-block font-semibold underline underline-offset-4"
+          href={venueChange.directionsUrl}
+        >
+          Get directions to the temporary venue
+        </a>
+      )}
+    </aside>
+  )
 
   return (
     <>
@@ -413,6 +434,8 @@ export default async function CampusPage({
         </div>
       </section>
 
+      {venueNotice}
+
       <section className="bg-warm-white px-5 py-24 lg:px-8 lg:py-32">
         <div className="mx-auto max-w-[80rem]">
           <div className="grid gap-16 lg:grid-cols-5">
@@ -445,7 +468,7 @@ export default async function CampusPage({
                       <dd className="mt-1 text-dark-grey">{content.serviceTimeLabel}</dd>
                     </div>
                     <div>
-                      <dt className="font-semibold text-brand-black">Where</dt>
+                      <dt className="font-semibold text-brand-black">{venueChange ? 'Usual location' : 'Where'}</dt>
                       <dd className="mt-1">
                         <a
                           href="#campus-map"
@@ -506,6 +529,7 @@ export default async function CampusPage({
 
       <section id="campus-map" className="scroll-mt-24 bg-warm-white px-5 py-24 lg:px-8 lg:py-32">
         <div className="mx-auto max-w-[80rem]">
+          {venueNotice && <div className="mb-8">{venueNotice}</div>}
           <div className="grid gap-12 lg:grid-cols-2 lg:items-center">
             <ScrollReveal>
               <div className="overflow-hidden rounded-xl border border-warm-grey/60">
@@ -524,7 +548,9 @@ export default async function CampusPage({
               <p className="text-xs font-semibold uppercase tracking-[0.2em] text-rich-red">
                 Find us
               </p>
-              <h2 className="mt-3 text-h2 leading-heading text-brand-black">Getting here</h2>
+              <h2 className="mt-3 text-h2 leading-heading text-brand-black">
+                {venueChange ? 'Getting to our usual venue' : 'Getting here'}
+              </h2>
               <p className="mt-6 text-lg leading-body-lg text-dark-grey">{address}</p>
               <p className="mt-4 text-[0.9375rem] text-mid-grey">{content.parkingInfo}</p>
               {content.actions.length > 0 && (

@@ -1,3 +1,4 @@
+import * as migration_20261223_010000_campus_venue_notice from './20261223_010000_campus_venue_notice'
 import * as migration_20261221_010000_blinkpay_daily_reconciliation from './20261221_010000_blinkpay_daily_reconciliation'
 import * as migration_20261209_020000_giving_fund_gender from './20261209_020000_giving_fund_gender'
 import * as migration_20261209_010000_post_apprentice_giving_funds from './20261209_010000_post_apprentice_giving_funds'
@@ -420,4 +421,5 @@ export const migrations = [
   { up: migration_20261209_010000_post_apprentice_giving_funds.up, down: migration_20261209_010000_post_apprentice_giving_funds.down, name: '20261209_010000_post_apprentice_giving_funds' },
   { up: migration_20261209_020000_giving_fund_gender.up, down: migration_20261209_020000_giving_fund_gender.down, name: '20261209_020000_giving_fund_gender' },
   { up: migration_20261221_010000_blinkpay_daily_reconciliation.up, down: migration_20261221_010000_blinkpay_daily_reconciliation.down, name: '20261221_010000_blinkpay_daily_reconciliation' },
+  { up: migration_20261223_010000_campus_venue_notice.up, down: migration_20261223_010000_campus_venue_notice.down, name: '20261223_010000_campus_venue_notice' },
 ];
