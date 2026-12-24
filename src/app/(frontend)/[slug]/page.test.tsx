@@ -72,6 +72,16 @@ describe('retired dynamic pages', () => {
     expect(source).not.toContain("export const dynamic = 'force-dynamic'")
   })
 
+  it.each(['connect-groups', 'about'])('applies temporary privacy crawler directives only to Connect Groups (%s)', async (slug) => {
+    mocks.find.mockResolvedValue({ docs: [{ title: 'Connect Groups', slug, layout: [] }] })
+    const metadata = await generateMetadata({ params: Promise.resolve({ slug }) })
+    if (slug === 'connect-groups') {
+      expect(metadata.robots).toEqual({ index: false, follow: false, noarchive: true, nosnippet: true })
+    } else {
+      expect(metadata.robots).toBeUndefined()
+    }
+  })
+
   it('renders simple-content pages from Payload in the narrow content layout', async () => {
     mocks.find.mockResolvedValueOnce({
       docs: [
