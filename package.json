@@ -46,7 +46,7 @@
     "@tailwindcss/postcss": "4.3.5",
     "@videojs/html": "10.3.0",
     "@videojs/youtube-video": "10.3.0",
-    "axios": "^1.21.1",
+    "axios": "^1.22.0",
     "blink-debit-api-client-node": "1.7.6",
     "canvas-confetti": "^1.9.4",
     "dompurify": "^3.4.17",
